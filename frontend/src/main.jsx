@@ -118,7 +118,7 @@ export function DashboardApp() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [auth, setAuth] = useState({ email: "", password: "", username: "", display_name: "" });
-  const [link, setLink] = useState({ title: "", url: "" });
+  const [link, setLink] = useState({ title: "", url: "", category: "" });
   const [profile, setProfile] = useState({ display_name: "", bio: "" });
   const [aiBrief, setAiBrief] = useState("");
   const [aiLanguage, setAiLanguage] = useState("English");
@@ -202,7 +202,7 @@ export function DashboardApp() {
       const updated = await api("/api/v1/auth/me", {}, token);
       setCreator(updated);
       setAnalytics(await api("/api/v1/analytics", {}, token));
-      setLink({ title: "", url: "" });
+      setLink({ title: "", url: "", category: "" });
       setNotice("Link added successfully.");
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
@@ -394,6 +394,7 @@ export function DashboardApp() {
           title: editingLink.title,
           url: editingLink.url,
           position: editingLink.position,
+          category: editingLink.category?.trim() || null,
         }),
       }, token);
       setCreator(await api("/api/v1/auth/me", {}, token));
