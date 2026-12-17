@@ -137,7 +137,7 @@ export function DashboardApp() {
   const [auth, setAuth] = useState({ email: "", password: "", username: "", display_name: "" });
   const [link, setLink] = useState({ title: "", url: "", category: "", publish_at: "", expires_at: "" });
   const [renameCategory, setRenameCategory] = useState({ old_category: "", new_category: "" });
-  const [profile, setProfile] = useState({ display_name: "", bio: "", theme: "classic" });
+  const [profile, setProfile] = useState({ display_name: "", bio: "", theme: "classic", social_title: "", social_description: "", social_image_url: "" });
   const [aiBrief, setAiBrief] = useState("");
   const [aiLanguage, setAiLanguage] = useState("English");
   const [aiTone, setAiTone] = useState("professional and friendly");
@@ -163,7 +163,7 @@ export function DashboardApp() {
       setLeads([]);
       setAnalytics({ total_clicks: 0, links: [] });
       setTelegramChatId("");
-      setProfile({ display_name: "", bio: "", theme: "classic" });
+      setProfile({ display_name: "", bio: "", theme: "classic", social_title: "", social_description: "", social_image_url: "" });
       setEditingLink(null);
       setError("Your session expired. Please sign in again.");
       setNotice("");
@@ -177,7 +177,7 @@ export function DashboardApp() {
     api("/api/v1/auth/me", {}, token)
       .then((data) => {
         setCreator(data);
-        setProfile({ display_name: data.display_name, bio: data.bio || "", theme: data.theme || "classic" });
+        setProfile({ display_name: data.display_name, bio: data.bio || "", theme: data.theme || "classic", social_title: data.social_title || "", social_description: data.social_description || "", social_image_url: data.social_image_url || "" });
         api("/api/v1/analytics", {}, token).then(setAnalytics).catch(() => {});
         api("/api/v1/leads", {}, token).then(setLeads).catch(() => {});
         api("/api/v1/creators/" + data.username + "/telegram", {}, token).then(settings => setTelegramChatId(settings.chat_id || "")).catch(() => {});
@@ -284,7 +284,7 @@ export function DashboardApp() {
         body: JSON.stringify(profile),
       }, token);
       setCreator(updated);
-      setProfile({ display_name: updated.display_name, bio: updated.bio || "", theme: updated.theme || "classic" });
+      setProfile({ display_name: updated.display_name, bio: updated.bio || "", theme: updated.theme || "classic", social_title: updated.social_title || "", social_description: updated.social_description || "", social_image_url: updated.social_image_url || "" });
       setNotice("Profile updated successfully.");
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
@@ -626,6 +626,11 @@ export function DashboardApp() {
                 <button type="button" className="cta" onClick={generateBio} disabled={busy || aiBusy || aiBrief.trim().length < 10}>{aiBusy ? "Generating..." : "Generate bio with AI ✦"}</button>
                 <p className="fine-print">AI creates a draft. Review and edit it before saving your profile.</p>
                 <label>Page theme<select aria-label="Page theme" value={profile.theme} onChange={e => setProfile({ ...profile, theme: e.target.value })}><option value="classic">Classic — dark and lime</option><option value="ocean">Ocean — blue</option><option value="sunset">Sunset — warm</option></select></label>
+                <p className="fine-print">Social preview controls how your public page appears when shared in chats and social networks.</p>
+                <label>Social preview title<input aria-label="Social preview title" value={profile.social_title} onChange={e => setProfile({ ...profile, social_title: e.target.value })} maxLength="70" placeholder="Leave blank to use your display name" /></label>
+                <label>Social preview description<textarea aria-label="Social preview description" value={profile.social_description} onChange={e => setProfile({ ...profile, social_description: e.target.value })} maxLength="200" rows="3" placeholder="A short introduction for shared links" /></label>
+                <label>Social preview image URL<input aria-label="Social preview image URL" type="url" value={profile.social_image_url} onChange={e => setProfile({ ...profile, social_image_url: e.target.value })} placeholder="https://example.com/preview.jpg" /></label>
+                <p className="fine-print">Use a public HTTPS image URL. Leave blank to omit the preview image.</p>
                 <label>Bio<textarea value={profile.bio} onChange={e => setProfile({ ...profile, bio: e.target.value })} maxLength="500" rows="4" placeholder="Tell visitors a little about yourself..." /></label>
                 <p className="fine-print">{profile.bio.length}/500 characters</p>
                 <button className="cta" disabled={busy}>Save profile</button>
