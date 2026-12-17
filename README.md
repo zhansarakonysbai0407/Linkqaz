@@ -155,6 +155,12 @@ Copy `backend/.env.example` to `backend/.env` for local development. Configure t
 | `JWT_SECRET` | Signs access tokens | Replace the placeholder with a long, randomly generated secret. Never commit a real value. |
 | `APP_ENV` | Runtime environment | Set to `production` in production; the API then requires an explicitly configured JWT secret. |
 | `CORS_ORIGINS` | Browser origins allowed to call the API | Use comma-separated origins, for example `https://app.example.kz,https://admin.example.kz`. Whitespace around entries is ignored. |
+| `AI_API_KEY` | Optional AI bio provider key | Configure only on the backend; never expose it as a frontend variable. |
+| `AI_BASE_URL` | Optional OpenAI-compatible API base URL | Defaults to `https://api.openai.com/v1`. |
+| `AI_MODEL` | AI model name | Defaults to `gpt-4o-mini`. |
+| `TELEGRAM_BOT_TOKEN` | Optional Telegram bot credential | Configure in deployment secrets; never commit the real token. |
+| `TELEGRAM_CHAT_ID` | Telegram notification destination | Required together with `TELEGRAM_BOT_TOKEN`; currently a shared destination for creator lead alerts. |
+
 
 Only include trusted frontend origins in `CORS_ORIGINS`. Do not include URL paths or trailing slashes in origin values.
 
