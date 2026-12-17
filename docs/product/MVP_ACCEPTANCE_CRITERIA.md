@@ -15,7 +15,7 @@ A creator can create an account, publish a public profile, manage destination li
 | AC-05 | Publishing | A creator can publish a page; the public route displays published profile data without requiring login. | Backend tests; Playwright creator journey |
 | AC-06 | Draft privacy | Draft or unknown creator pages are not exposed as public profiles. | Backend tests; manual browser check |
 | AC-07 | Redirect tracking | Public links route through the redirect endpoint and record click activity before redirecting to the configured destination. | Backend tests; Playwright analytics assertion |
-| AC-08 | Analytics isolation | A creator sees only their own click summary. | Backend authorization tests; dashboard |
+| AC-08 | Analytics isolation | A creator sees only their own click summary, can filter by date range, and can export the filtered results as CSV. | Backend authorization tests; dashboard |
 | AC-09 | Lead capture | A visitor can submit a valid collaboration request from a public creator page and sees success feedback. | Backend tests; Playwright creator journey |
 | AC-10 | Lead inbox | The owner can list their own leads, save private notes, update validated lead statuses, and filter by status/date; other creators cannot access them. | Backend authorization tests; Playwright creator journey |
 | AC-11 | AI bio assistance | An authenticated creator can request an editable bio draft when an AI provider is configured; failure is reported clearly when unavailable. | Backend tests/manual provider check |
