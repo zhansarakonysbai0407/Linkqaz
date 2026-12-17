@@ -39,7 +39,7 @@ for (const width of [360, 390]) {
     );
 
     await page.goto("/u/mobile_demo");
-    await expect(page.getByRole("heading", { name: "Mobile Creator" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Mobile Creator", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Contact Mobile Creator" })).toBeVisible();
 
     const publicPageSize = await page.evaluate(() => ({
