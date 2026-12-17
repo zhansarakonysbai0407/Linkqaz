@@ -145,6 +145,19 @@ python -m pytest -q
 
 The test suite uses isolated test database fixtures where applicable and should not require a production database. GitHub Actions also runs the backend test suite on pushes and pull requests that change backend files.
 
+## Backend environment variables
+
+Copy `backend/.env.example` to `backend/.env` for local development. Configure these values before starting the API:
+
+| Variable | Purpose | Guidance |
+| --- | --- | --- |
+| `DATABASE_URL` | SQLAlchemy database connection | SQLite is the local default; use a PostgreSQL URL for shared environments. |
+| `JWT_SECRET` | Signs access tokens | Replace the placeholder with a long, randomly generated secret. Never commit a real value. |
+| `APP_ENV` | Runtime environment | Set to `production` in production; the API then requires an explicitly configured JWT secret. |
+| `CORS_ORIGINS` | Browser origins allowed to call the API | Use comma-separated origins, for example `https://app.example.kz,https://admin.example.kz`. Whitespace around entries is ignored. |
+
+Only include trusted frontend origins in `CORS_ORIGINS`. Do not include URL paths or trailing slashes in origin values.
+
 ## Security and deployment notes
 
 - Passwords are hashed with Argon2; plaintext passwords are never stored.
