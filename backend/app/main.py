@@ -148,6 +148,7 @@ class LeadRead(BaseModel):
     email: str
     message: str
     status: str
+    internal_notes: str | None
     created_at: datetime
 
 
@@ -157,7 +158,13 @@ class LeadCreatedResponse(BaseModel):
 
 
 class LeadUpdate(BaseModel):
-    status: str = Field(pattern=r"^(new|contacted|closed)$")
+    status: str | None = Field(default=None, pattern=r"^(new|contacted|qualified|archived|closed)$")
+    internal_notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("internal_notes")
+    @classmethod
+    def normalize_internal_notes(cls, value: str | None) -> str | None:
+        return value.strip() if value is not None else None
 
 
 class LinkCreate(BaseModel):
@@ -497,7 +504,11 @@ def update_creator_lead(
         raise HTTPException(status_code=404, detail="Lead not found")
     if lead.creator_id != creator.id:
         raise HTTPException(status_code=403, detail="You cannot manage another creator's leads")
-    lead.status = payload.status
+    changes = payload.model_dump(exclude_unset=True)
+    if not changes:
+        raise HTTPException(status_code=422, detail="Provide a status or internal note to update")
+    for field, value in changes.items():
+        setattr(lead, field, value)
     db.commit()
     db.refresh(lead)
     return lead
