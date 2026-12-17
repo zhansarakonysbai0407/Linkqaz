@@ -73,11 +73,16 @@ function DashboardApp() {
   const [notice, setNotice] = useState("");
   const [auth, setAuth] = useState({ email: "", password: "", username: "", display_name: "" });
   const [link, setLink] = useState({ title: "", url: "" });
+  const [profile, setProfile] = useState({ display_name: "", bio: "" });
+  const [editingLink, setEditingLink] = useState(null);
 
   useEffect(() => {
     if (!token) return;
     api("/api/v1/auth/me", {}, token)
-      .then(setCreator)
+      .then((data) => {
+        setCreator(data);
+        setProfile({ display_name: data.display_name, bio: data.bio || "" });
+      })
       .catch(() => {
         localStorage.removeItem("linkqaz_token");
         setToken("");
@@ -117,6 +122,40 @@ function DashboardApp() {
       setCreator(updated);
       setLink({ title: "", url: "" });
       setNotice("Link added successfully.");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function saveProfile(event) {
+    event.preventDefault();
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const updated = await api(`/api/v1/creators/${creator.username}`, {
+        method: "PATCH",
+        body: JSON.stringify(profile),
+      }, token);
+      setCreator(updated);
+      setProfile({ display_name: updated.display_name, bio: updated.bio || "" });
+      setNotice("Profile updated successfully.");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function saveLink(event) {
+    event.preventDefault();
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await api(`/api/v1/links/${editingLink.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          title: editingLink.title,
+          url: editingLink.url,
+          position: editingLink.position,
+        }),
+      }, token);
+      setCreator(await api("/api/v1/auth/me", {}, token));
+      setEditingLink(null);
+      setNotice("Link updated successfully.");
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
   }
@@ -192,6 +231,15 @@ function DashboardApp() {
               <p className="fine-print">Your public page: /u/{creator.username}</p>
             </section>
             <section className="panel">
+              <h2>Edit your profile</h2>
+              <form onSubmit={saveProfile} className="link-form">
+                <label>Display name<input value={profile.display_name} onChange={e => setProfile({ ...profile, display_name: e.target.value })} minLength="1" maxLength="100" required /></label>
+                <label>Bio<textarea value={profile.bio} onChange={e => setProfile({ ...profile, bio: e.target.value })} maxLength="500" rows="4" placeholder="Tell visitors a little about yourself..." /></label>
+                <p className="fine-print">{profile.bio.length}/500 characters</p>
+                <button className="cta" disabled={busy}>Save profile</button>
+              </form>
+            </section>
+            <section className="panel">
               <h2>Add a link</h2>
               <form onSubmit={addLink} className="link-form">
                 <label>Link title<input value={link.title} onChange={e => setLink({ ...link, title: e.target.value })} placeholder="My portfolio" maxLength="80" required /></label>
@@ -203,8 +251,24 @@ function DashboardApp() {
               <div className="panel-title"><h2>Your links</h2><span>{creator.links.length} links</span></div>
               {creator.links.length === 0 ? <p className="muted">No links yet. Add your first one above.</p> : creator.links.map(item => (
                 <div className="managed-link" key={item.id}>
-                  <div><strong>{item.title}</strong><a href={item.url} target="_blank" rel="noreferrer">{item.url}</a></div>
-                  <button className="remove-button" onClick={() => removeLink(item.id)} disabled={busy} aria-label={`Remove ${item.title}`}>Remove</button>
+                  {editingLink?.id === item.id ? (
+                    <form className="inline-edit-form" onSubmit={saveLink}>
+                      <input aria-label="Link title" value={editingLink.title} onChange={e => setEditingLink({ ...editingLink, title: e.target.value })} maxLength="80" required />
+                      <input aria-label="Link URL" type="url" value={editingLink.url} onChange={e => setEditingLink({ ...editingLink, url: e.target.value })} required />
+                      <div className="inline-actions">
+                        <button className="save-small" disabled={busy}>Save</button>
+                        <button type="button" className="cancel-small" onClick={() => setEditingLink(null)}>Cancel</button>
+                      </div>
+                    </form>
+                  ) : (
+                    <>
+                      <div><strong>{item.title}</strong><a href={item.url} target="_blank" rel="noreferrer">{item.url}</a></div>
+                      <div className="managed-actions">
+                        <button className="edit-button" onClick={() => setEditingLink({ ...item })} disabled={busy}>Edit</button>
+                        <button className="remove-button" onClick={() => removeLink(item.id)} disabled={busy} aria-label={`Remove ${item.title}`}>Remove</button>
+                      </div>
+                    </>
+                  )}
                 </div>
               ))}
             </section>
