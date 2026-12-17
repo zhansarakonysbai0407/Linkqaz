@@ -112,3 +112,8 @@ textarea::placeholder { color: #738197; }
 
 .order-button { width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid #52647d; background: transparent; color: #dce3ed; border-radius: 8px; font-size: 14px; }
 .order-button:disabled { opacity: .3; cursor: not-allowed; }
+
+.ai-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+select { width: 100%; border: 1px solid #3a4960; border-radius: 10px; padding: 13px 14px; background: #101827; color: #f7f8fb; font: inherit; font-size: 13px; }
+select:focus { outline: 2px solid #b6f36b; outline-offset: 1px; }
+@media (max-width: 520px) { .ai-options { grid-template-columns: 1fr; gap: 0; } }
