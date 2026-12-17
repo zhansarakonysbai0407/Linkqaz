@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .database import AIAuditEvent, Base, Creator, CreatorLead, CreatorLink, LinkClick, engine, get_db
 from .ai_prompts import BIO_PROMPT_VERSION, BIO_SYSTEM_PROMPT, build_bio_user_prompt, normalize_bio_output
+from .ai_tools import ToolAuthorizationError, authorize_ai_tool
 
 load_dotenv()
 
@@ -308,6 +309,11 @@ async def generate_creator_bio(
     db: Annotated[Session, Depends(get_db)],
 ):
     """Generate an editable draft; the creator must explicitly save it."""
+    try:
+        authorize_ai_tool("generate_bio_draft", granted_permissions={"creator:read"})
+    except ToolAuthorizationError as exc:
+        raise HTTPException(status_code=403, detail="AI tool permission denied") from exc
+
     audit = AIAuditEvent(
         creator_id=creator.id,
         action_name="generate_bio_draft",
