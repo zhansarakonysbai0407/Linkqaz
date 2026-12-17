@@ -267,7 +267,7 @@ def get_creator_analytics(
     username: str,
     creator: Annotated[Creator, Depends(get_current_creator)],
     db: Annotated[Session, Depends(get_db)],
-)
+):
     """Return click totals for the authenticated creator active links."""
     require_owner(creator, username)
     links = list(
