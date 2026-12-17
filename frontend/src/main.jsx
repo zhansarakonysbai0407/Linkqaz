@@ -20,7 +20,54 @@ async function api(path, options = {}, token = "") {
   return response.status === 204 ? null : response.json();
 }
 
+function PublicProfile({ username }) {
+  const [creator, setCreator] = useState(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    api(`/api/v1/creators/${encodeURIComponent(username)}`)
+      .then((profile) => { if (active) setCreator(profile); })
+      .catch((err) => { if (active) setError(err.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [username]);
+
+  return (
+    <main className="public-page">
+      <a className="brand public-brand" href="/"><span className="brand-mark">L</span> linkqaz</a>
+      {loading ? <p className="public-message">Loading creator page…</p> : error ? (
+        <section className="public-card public-empty">
+          <p className="eyebrow">LINKQAZ CREATOR</p>
+          <h1>Page unavailable.</h1>
+          <p className="muted">{error}</p>
+          <a className="cta" href="/">Create your own page ↗</a>
+        </section>
+      ) : (
+        <section className="public-card">
+          <div className="avatar-mark">{(creator.display_name || creator.username).trim().charAt(0).toUpperCase()}</div>
+          <p className="eyebrow">CREATOR ON LINKQAZ</p>
+          <h1>{creator.display_name}</h1>
+          {creator.bio && <p className="public-bio">{creator.bio}</p>}
+          <div className="public-links">
+            {creator.links.length ? creator.links.map((item) => (
+              <a className="public-link-card" key={item.id} href={item.url} target="_blank" rel="noopener noreferrer">
+                <span>{item.title}</span><span aria-hidden="true">↗</span>
+              </a>
+            )) : <p className="muted">This creator hasn't added any links yet.</p>}
+          </div>
+          <p className="public-footer">Made with <a href="/">LinkQaz</a></p>
+        </section>
+      )}
+    </main>
+  );
+}
+
 function App() {
+  const publicMatch = window.location.pathname.match(/^\/u\/([a-zA-Z0-9_]{3,40})\/?$/);
+  if (publicMatch) return <PublicProfile username={publicMatch[1]} />;
+
   const [token, setToken] = useState(() => localStorage.getItem("linkqaz_token") || "");
   const [creator, setCreator] = useState(null);
   const [mode, setMode] = useState("register");
@@ -144,8 +191,8 @@ function App() {
             <section className="panel">
               <h2>Your page</h2>
               <p className="muted">Your public username is <strong>@{creator.username}</strong>.</p>
-              {creator.is_published ? <a className="public-link" href={`${API}/api/v1/creators/${creator.username}`} target="_blank" rel="noreferrer">View public profile ↗</a> : <button className="cta" onClick={publishPage} disabled={busy}>Publish page ↗</button>}
-              <p className="fine-print">Public profile API: /api/v1/creators/{creator.username}</p>
+              {creator.is_published ? <a className="public-link" href={`/u/${creator.username}`} target="_blank" rel="noreferrer">View your public page ↗</a> : <button className="cta" onClick={publishPage} disabled={busy}>Publish page ↗</button>}
+              <p className="fine-print">Your public page: /u/{creator.username}</p>
             </section>
             <section className="panel">
               <h2>Add a link</h2>
