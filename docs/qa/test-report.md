@@ -66,3 +66,25 @@ This report covers only the existing automated tests. It does not represent comp
 - Add input validation and error handling tests.
 - Review the Starlette and HTTPX compatibility warning.
 - Add frontend end-to-end tests.
+## Manual QA — December 17, 2026
+
+Environment: Local Docker Compose  
+Frontend: `http://localhost:8081`
+
+| Test scenario | Result | Notes |
+|---|---|---|
+| User registration | PASS | Test account created successfully |
+| Login / authenticated access | PASS | User could access the profile editor after registration |
+| Add a link | PASS | Instagram link was saved |
+| Publish creator profile | PASS | API returned `is_published: true` |
+| Public profile page | PASS | `/khassanova` opened successfully |
+| Analytics | NOT IMPLEMENTED / NOT AVAILABLE | No analytics section found |
+| Lead capture | NOT IMPLEMENTED / NOT AVAILABLE | No contact form found |
+
+### Limitations
+
+- Link click analytics were not available in the tested MVP.
+- Lead capture functionality was not available in the tested MVP.
+- Mobile browser testing and external integrations were not verified.
+
+These results describe the local environment tested on December 17, 2026.
