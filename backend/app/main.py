@@ -255,6 +255,13 @@ class LinkCreate(BaseModel):
     title: str = Field(min_length=1, max_length=80)
     url: str = Field(min_length=8, max_length=2048)
     position: int = Field(default=0, ge=0)
+    category: str | None = Field(default=None, max_length=40)
+
+    @field_validator("category")
+    @classmethod
+    def normalize_category(cls, value: str | None) -> str | None:
+        normalized = value.strip() if value is not None else ""
+        return normalized or None
 
     @field_validator("title")
     @classmethod
@@ -291,6 +298,7 @@ class LinkRead(BaseModel):
     id: int
     title: str
     url: str
+    category: str | None = None
     position: int
     is_active: bool
 
@@ -880,6 +888,7 @@ def add_link(
         creator_id=creator.id,
         title=payload.title,
         url=payload.url,
+        category=payload.category,
         position=payload.position,
     )
     db.add(link)
@@ -902,6 +911,7 @@ def update_link(
         raise HTTPException(status_code=403, detail="You cannot edit another creator's link")
     link.title = payload.title
     link.url = payload.url
+    link.category = payload.category
     link.position = payload.position
     db.commit()
     db.refresh(link)
