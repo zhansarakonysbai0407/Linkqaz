@@ -30,7 +30,7 @@ test("creator can register, sign in, publish a page, track a click, and receive 
   await page.getByLabel("Link title").fill("Portfolio");
   await page.getByLabel("Destination URL").fill("https://example.com/portfolio");
   await page.getByRole("button", { name: /Add link/i }).click();
-  await expect(page.getByText("Portfolio", { exact: true })).toBeVisible();
+  await expect(page.locator(".managed-link strong").filter({ hasText: "Portfolio" })).toBeVisible();
   await page.getByRole("button", { name: /Publish page/i }).click();
   await expect(page.getByText("Your creator page is now public.")).toBeVisible();
 
