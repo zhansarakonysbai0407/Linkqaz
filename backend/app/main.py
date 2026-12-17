@@ -129,6 +129,17 @@ class LinkRead(BaseModel):
     click_count: int
 
 
+class LinkAnalyticsRead(BaseModel):
+    id: int
+    title: str
+    click_count: int
+
+
+class CreatorAnalyticsRead(BaseModel):
+    total_clicks: int
+    links: list[LinkAnalyticsRead]
+    top_link: LinkAnalyticsRead | None
+
 class CreatorRead(BaseModel):
     id: int
     username: str
@@ -247,6 +258,38 @@ def get_creator(username: str, db: Annotated[Session, Depends(get_db)]):
         raise HTTPException(status_code=404, detail="Published creator not found")
     return creator_to_response(creator)
 
+
+@app.get(
+    "/api/v1/creators/{username}/analytics",
+    response_model=CreatorAnalyticsRead,
+)
+def get_creator_analytics(
+    username: str,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+)
+    """Return click totals for the authenticated creator active links."""
+    require_owner(creator, username)
+    links = list(
+        db.scalars(
+            select(CreatorLink)
+            .where(
+                CreatorLink.creator_id == creator.id,
+                CreatorLink.is_active.is_(True),
+            )
+            .order_by(CreatorLink.position, CreatorLink.id)
+        )
+    )
+    analytics_links = [
+        LinkAnalyticsRead(id=link.id, title=link.title, click_count=link.click_count)
+        for link in links
+    ]
+    top_link = max(analytics_links, key=lambda item: item.click_count, default=None)
+    return CreatorAnalyticsRead(
+        total_clicks=sum(item.click_count for item in analytics_links),
+        links=analytics_links,
+        top_link=top_link,
+    )
 
 @app.patch("/api/v1/creators/{username}/publish", response_model=CreatorRead)
 def publish_creator(
