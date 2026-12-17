@@ -1,20 +1,22 @@
+import csv
+import io
 import os
 import re
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Annotated
 from urllib.parse import urlparse
 
 import jwt
 import httpx
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, status
-from fastapi.responses import RedirectResponse
+from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi.responses import RedirectResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
@@ -524,27 +526,75 @@ def track_link_click(link_id: int, db: Annotated[Session, Depends(get_db)]):
     return RedirectResponse(url=link.url, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
 
 
-@app.get("/api/v1/analytics", response_model=AnalyticsRead, tags=["analytics"])
-def get_creator_analytics(
-    creator: Annotated[Creator, Depends(get_current_creator)],
-    db: Annotated[Session, Depends(get_db)],
+def analytics_rows(
+    creator: Creator,
+    db: Session,
+    start_date: date | None,
+    end_date: date | None,
 ):
+    if start_date and end_date and start_date > end_date:
+        raise HTTPException(status_code=422, detail="start_date must be on or before end_date")
+
+    join_condition = CreatorLink.id == LinkClick.link_id
+    if start_date:
+        start_at = datetime.combine(start_date, time.min, tzinfo=timezone.utc)
+        join_condition = and_(join_condition, LinkClick.clicked_at >= start_at)
+    if end_date:
+        end_exclusive = datetime.combine(end_date + timedelta(days=1), time.min, tzinfo=timezone.utc)
+        join_condition = and_(join_condition, LinkClick.clicked_at < end_exclusive)
+
     rows = db.execute(
         select(
             CreatorLink.id,
             CreatorLink.title,
             func.count(LinkClick.id).label("clicks"),
         )
-        .outerjoin(LinkClick, LinkClick.link_id == CreatorLink.id)
+        .outerjoin(LinkClick, join_condition)
         .where(CreatorLink.creator_id == creator.id)
         .group_by(CreatorLink.id, CreatorLink.title, CreatorLink.position)
         .order_by(CreatorLink.position, CreatorLink.id)
     ).all()
-    links = [
+    return [
         AnalyticsLinkRead(link_id=row.id, title=row.title, clicks=row.clicks)
         for row in rows
     ]
+
+
+@app.get("/api/v1/analytics", response_model=AnalyticsRead, tags=["analytics"])
+def get_creator_analytics(
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
+):
+    links = analytics_rows(creator, db, start_date, end_date)
     return AnalyticsRead(total_clicks=sum(item.clicks for item in links), links=links)
+
+
+@app.get("/api/v1/analytics/export", tags=["analytics"])
+def export_creator_analytics(
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
+):
+    links = analytics_rows(creator, db, start_date, end_date)
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["link_id", "link_title", "clicks", "start_date", "end_date"])
+    for item in links:
+        writer.writerow([
+            item.link_id,
+            item.title,
+            item.clicks,
+            start_date.isoformat() if start_date else "",
+            end_date.isoformat() if end_date else "",
+        ])
+    return Response(
+        content=output.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="linkqaz-analytics.csv"'},
+    )
 
 
 @app.patch("/api/v1/creators/{username}", response_model=CreatorRead)
