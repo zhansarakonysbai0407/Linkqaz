@@ -33,6 +33,7 @@ function DashboardApp() {
   const [analytics, setAnalytics] = useState(null);
   const [aiDescription, setAiDescription] = useState("");
   const [aiSuggestion, setAiSuggestion] = useState("");
+  const [leads, setLeads] = useState([]);
 
   useEffect(() => {
     if (!token) return;
@@ -45,10 +46,13 @@ function DashboardApp() {
   }, [token]);
 
   useEffect(() => {
-    if (!creator || !token) { setAnalytics(null); return; }
+    if (!creator || !token) { setAnalytics(null); setLeads([]); return; }
     api(`/api/v1/creators/${creator.username}/analytics`, {}, token)
       .then(setAnalytics)
       .catch(() => setAnalytics(null));
+    api(`/api/v1/creators/${creator.username}/leads`, {}, token)
+      .then(setLeads)
+      .catch(() => setLeads([]));
   }, [creator?.id, creator?.username, token]);
 
   useEffect(() => {
@@ -203,6 +207,16 @@ function DashboardApp() {
             <div className={creator.is_published ? "status live" : "status"}>{creator.is_published ? "● Page is public" : "○ Draft page"}</div>
           </div>
           <div className="dashboard-grid">
+            <section className="panel leads-panel">
+              <div className="panel-title"><h2>Lead inbox</h2><span>{leads.length} messages</span></div>
+              {leads.length === 0 ? <p className="muted">No inquiries yet. Messages from your public page will appear here.</p> : leads.map(item => (
+                <article className="lead-item" key={item.id}>
+                  <div className="lead-heading"><strong>{item.visitor_name}</strong><span>{new Date(item.created_at).toLocaleString()}</span></div>
+                  <a href={`mailto:${item.visitor_email}`}>{item.visitor_email}</a>
+                  <p>{item.message}</p>
+                </article>
+              ))}
+            </section>
             <section className="panel analytics-panel">
               <h2>Page analytics</h2>
               <div className="analytics-total">
@@ -279,12 +293,28 @@ function PublicProfilePage() {
   const username = decodeURIComponent(window.location.pathname.split("/")[2] || "");
   const [creator, setCreator] = useState(null);
   const [error, setError] = useState("");
+  const [leadForm, setLeadForm] = useState({ visitor_name: "", visitor_email: "", message: "" });
+  const [leadSending, setLeadSending] = useState(false);
+  const [leadSent, setLeadSent] = useState(false);
+  const [leadError, setLeadError] = useState("");
   useEffect(() => {
     if (!username) { setError("Profile not found."); return; }
     api(`/api/v1/creators/${encodeURIComponent(username)}`)
       .then(setCreator)
       .catch((err) => setError(err.message));
   }, []);
+  async function submitLead(event) {
+    event.preventDefault(); setLeadSending(true); setLeadError(""); setLeadSent(false);
+    try {
+      await api(`/api/v1/creators/${encodeURIComponent(username)}/leads`, {
+        method: "POST", body: JSON.stringify(leadForm),
+      });
+      setLeadForm({ visitor_name: "", visitor_email: "", message: "" });
+      setLeadSent(true);
+    } catch (err) { setLeadError(err.message); }
+    finally { setLeadSending(false); }
+  }
+
   return (
     <main className="page public-page">
       <nav className="nav"><a className="brand" href="/"><span className="brand-mark">L</span> linkqaz</a><span className="nav-link">CREATOR PROFILE</span></nav>
@@ -302,6 +332,18 @@ function PublicProfilePage() {
             </a>
           ))}
         </div>
+        <section className="contact-card">
+          <h2>Get in touch</h2>
+          <p className="muted">Send a message directly to this creator.</p>
+          <form onSubmit={submitLead} className="link-form">
+            <label>Your name<input value={leadForm.visitor_name} onChange={e => setLeadForm({ ...leadForm, visitor_name: e.target.value })} maxLength="100" required /></label>
+            <label>Email<input type="email" value={leadForm.visitor_email} onChange={e => setLeadForm({ ...leadForm, visitor_email: e.target.value })} maxLength="255" required /></label>
+            <label>Message<textarea value={leadForm.message} onChange={e => setLeadForm({ ...leadForm, message: e.target.value })} minLength="10" maxLength="2000" rows="4" required /></label>
+            <button className="cta full" disabled={leadSending}>{leadSending ? "Sending..." : "Send message ↗"}</button>
+          </form>
+          {leadSent && <p className="feedback success" role="status">Your message has been sent.</p>}
+          {leadError && <p className="feedback error" role="alert">{leadError}</p>}
+        </section>
         <p className="public-footnote">Made with LinkQaz · Kazakhstan</p>
       </section>}
       <footer>© {new Date().getFullYear()} LinkQaz</footer>
