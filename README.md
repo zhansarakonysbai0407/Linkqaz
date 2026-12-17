@@ -293,7 +293,8 @@ The repository currently provides a Docker Compose-based development and CI envi
 ### Account data export and deletion
 
 Authenticated creators can download a JSON export from `GET /api/v1/account/export`.
-The export contains their profile fields, links, and submitted lead records; it excludes
+The export contains profile settings, Telegram destination, links and scheduling/category
+metadata, click timestamps, AI activity metadata, and submitted lead records. It excludes
 password hashes, authentication tokens, and other creators' data.
 
 Creators can permanently delete their account with `DELETE /api/v1/account` by
