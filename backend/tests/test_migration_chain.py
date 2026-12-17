@@ -62,7 +62,7 @@ def test_all_migrations_apply_to_a_clean_sqlite_database(tmp_path, monkeypatch):
         assert "ix_creator_links_category" in link_indexes
 
         creator_columns = {item["name"] for item in inspector.get_columns("creators")}
-        assert {"theme", "email_verified"}.issubset(creator_columns)
+        assert {"theme", "email_verified", "social_title", "social_description", "social_image_url"}.issubset(creator_columns)
 
         creator_indexes = {item["name"] for item in inspector.get_indexes("creators")}
         click_indexes = {item["name"] for item in inspector.get_indexes("link_clicks")}
