@@ -84,4 +84,11 @@ test("creator can register, sign in, publish a page, track a click, and receive 
 
   await page.getByLabel("Status for request from Aigerim").selectOption("contacted");
   await expect(page.getByText("Lead status updated.")).toBeVisible();
+
+  await page.getByLabel("Analytics from date").fill("2099-01-01");
+  await page.getByRole("button", { name: "Apply dates" }).click();
+  await expect(page.locator(".analytics-total strong")).toHaveText("0");
+  await page.getByLabel("Analytics from date").fill("");
+  await page.getByRole("button", { name: "Apply dates" }).click();
+  await expect(page.locator(".analytics-total strong")).toHaveText("1");
 });
