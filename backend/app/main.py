@@ -610,6 +610,15 @@ def issue_email_action_token(
     raw_token = secrets.token_urlsafe(32)
     now = datetime.now(timezone.utc)
     lifetime = timedelta(hours=24) if purpose == "verify_email" else timedelta(minutes=30)
+    existing_tokens = db.scalars(
+        select(EmailActionToken).where(
+            EmailActionToken.creator_id == creator.id,
+            EmailActionToken.purpose == purpose,
+            EmailActionToken.used_at.is_(None),
+        )
+    ).all()
+    for existing in existing_tokens:
+        existing.used_at = now
     token_record = EmailActionToken(
         creator_id=creator.id,
         token_hash=sha256(raw_token.encode("utf-8")).hexdigest(),
