@@ -49,7 +49,8 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    if (os.getenv("APP_ENV", "development").strip().lower() != "production"):\n        Base.metadata.create_all(bind=engine)
+    if (os.getenv("APP_ENV", "development").strip().lower() != "production"):
+        Base.metadata.create_all(bind=engine)
     yield
 
 
