@@ -666,7 +666,7 @@ def get_creator(username: str, db: Annotated[Session, Depends(get_db)]):
     )
     if not creator:
         raise HTTPException(status_code=404, detail="Published creator not found")
-    return creator_to_response(creator)
+    return creator_to_response(creator, public_only=True)
 
 
 
