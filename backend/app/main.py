@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import and_, func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
@@ -256,6 +256,21 @@ class LinkCreate(BaseModel):
     url: str = Field(min_length=8, max_length=2048)
     position: int = Field(default=0, ge=0)
     category: str | None = Field(default=None, max_length=40)
+    publish_at: datetime | None = None
+    expires_at: datetime | None = None
+
+    @field_validator("publish_at", "expires_at")
+    @classmethod
+    def require_timezone_aware_dates(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            raise ValueError("Schedule timestamps must include a timezone")
+        return value
+
+    @model_validator(mode="after")
+    def validate_schedule_window(self):
+        if self.publish_at and self.expires_at and self.expires_at <= self.publish_at:
+            raise ValueError("expires_at must be later than publish_at")
+        return self
 
     @field_validator("category")
     @classmethod
@@ -307,6 +322,8 @@ class LinkRead(BaseModel):
     title: str
     url: str
     category: str | None = None
+    publish_at: datetime | None = None
+    expires_at: datetime | None = None
     position: int
     is_active: bool
 
@@ -349,9 +366,23 @@ class CreatorRead(BaseModel):
     links: list[LinkRead]
 
 
-def creator_to_response(creator: Creator) -> CreatorRead:
+def _utc_datetime(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def creator_to_response(creator: Creator, public_only: bool = False) -> CreatorRead:
+    now = datetime.now(timezone.utc)
     active_links = sorted(
-        (link for link in creator.links if link.is_active),
+        (link for link in creator.links if link.is_active and (
+            not public_only or (
+                (_utc_datetime(link.publish_at) is None or _utc_datetime(link.publish_at) <= now)
+                and (_utc_datetime(link.expires_at) is None or _utc_datetime(link.expires_at) > now)
+            )
+        )),
         key=lambda link: (link.position, link.id),
     )
     return CreatorRead(
@@ -623,7 +654,7 @@ def get_me(creator: Annotated[Creator, Depends(get_current_creator)],
     creator = db.scalar(
         select(Creator).options(selectinload(Creator.links)).where(Creator.id == creator.id)
     )
-    return creator_to_response(creator)
+    return creator_to_response(creator, public_only=True)
 
 
 @app.get("/api/v1/creators/{username}", response_model=CreatorRead)
@@ -749,8 +780,13 @@ def update_creator_lead(
 @app.get("/r/{link_id}", tags=["analytics"])
 def track_link_click(link_id: int, db: Annotated[Session, Depends(get_db)]):
     link = db.get(CreatorLink, link_id)
-    if not link or not link.is_active:
-        raise HTTPException(status_code=404, detail="Link not found")
+    now = datetime.now(timezone.utc)
+    if (
+        not link or not link.is_active
+        or (_utc_datetime(link.publish_at) is not None and _utc_datetime(link.publish_at) > now)
+        or (_utc_datetime(link.expires_at) is not None and _utc_datetime(link.expires_at) <= now)
+    ):
+        raise HTTPException(status_code=404, detail="Link not found or not currently available")
     db.add(LinkClick(link_id=link.id))
     db.commit()
     return RedirectResponse(url=link.url, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
@@ -934,6 +970,8 @@ def add_link(
         title=payload.title,
         url=payload.url,
         category=payload.category,
+        publish_at=payload.publish_at,
+        expires_at=payload.expires_at,
         position=payload.position,
     )
     db.add(link)
@@ -957,6 +995,8 @@ def update_link(
     link.title = payload.title
     link.url = payload.url
     link.category = payload.category
+    link.publish_at = payload.publish_at
+    link.expires_at = payload.expires_at
     link.position = payload.position
     db.commit()
     db.refresh(link)
