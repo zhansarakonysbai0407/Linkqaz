@@ -1,6 +1,7 @@
 import csv
 import io
 import json
+import html
 import os
 import re
 import secrets
@@ -16,7 +17,7 @@ import jwt
 import httpx
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
-from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
@@ -323,6 +324,9 @@ class CreatorProfileUpdate(BaseModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=100)
     bio: str | None = Field(default=None, max_length=500)
     theme: str | None = Field(default=None, max_length=20)
+    social_title: str | None = Field(default=None, max_length=70)
+    social_description: str | None = Field(default=None, max_length=200)
+    social_image_url: str | None = Field(default=None, max_length=2048)
 
     @field_validator("theme")
     @classmethod
@@ -330,6 +334,23 @@ class CreatorProfileUpdate(BaseModel):
         if value is not None and value not in {"classic", "ocean", "sunset"}:
             raise ValueError("Theme must be classic, ocean, or sunset")
         return value
+
+    @field_validator("social_title", "social_description")
+    @classmethod
+    def normalize_social_text(cls, value: str | None) -> str | None:
+        normalized = value.strip() if value is not None else ""
+        return normalized or None
+
+    @field_validator("social_image_url")
+    @classmethod
+    def validate_social_image_url(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        normalized = value.strip()
+        parsed = urlparse(normalized)
+        if parsed.scheme != "https" or not parsed.netloc:
+            raise ValueError("Social preview image must be an absolute HTTPS URL")
+        return normalized
 
     @field_validator("display_name", "bio")
     @classmethod
@@ -385,6 +406,9 @@ class CreatorRead(BaseModel):
     display_name: str
     bio: str
     theme: str = "classic"
+    social_title: str | None = None
+    social_description: str | None = None
+    social_image_url: str | None = None
     is_published: bool
     links: list[LinkRead]
 
@@ -414,6 +438,9 @@ def creator_to_response(creator: Creator, public_only: bool = False) -> CreatorR
         display_name=creator.display_name,
         bio=creator.bio,
         theme=creator.theme or "classic",
+        social_title=creator.social_title,
+        social_description=creator.social_description,
+        social_image_url=creator.social_image_url,
         is_published=creator.is_published,
         links=[LinkRead.model_validate(link) for link in active_links],
     )
@@ -795,6 +822,9 @@ def export_creator_account(
             "email_verified": creator.email_verified,
             "display_name": creator.display_name,
             "bio": creator.bio,
+            "social_title": creator.social_title,
+            "social_description": creator.social_description,
+            "social_image_url": creator.social_image_url,
             "is_published": creator.is_published,
         },
         "links": [
@@ -856,6 +886,62 @@ def get_me(creator: Annotated[Creator, Depends(get_current_creator)],
         select(Creator).options(selectinload(Creator.links)).where(Creator.id == creator.id)
     )
     return creator_to_response(creator)
+
+
+@app.get("/u/{username}", response_class=HTMLResponse, include_in_schema=False)
+def public_creator_preview_html(
+    username: str,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+):
+    """Serve crawler-readable Open Graph metadata while browsers load the React app."""
+    creator = db.scalar(
+        select(Creator).where(
+            Creator.username == username.lower(),
+            Creator.is_published.is_(True),
+        )
+    )
+    if not creator:
+        return HTMLResponse(
+            "<!doctype html><html lang='en'><head><title>Page unavailable | LinkQaz</title></head><body><h1>Page unavailable</h1></body></html>",
+            status_code=404,
+        )
+    base_url = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/") or str(request.base_url).rstrip("/")
+    canonical_url = f"{base_url}/u/{creator.username}"
+    title = creator.social_title or f"{creator.display_name} | LinkQaz"
+    description = creator.social_description or creator.bio or f"Visit {creator.display_name}'s creator page on LinkQaz."
+    image_meta = (
+        f'<meta property="og:image" content="{html.escape(creator.social_image_url, quote=True)}">'
+        f'<meta name="twitter:image" content="{html.escape(creator.social_image_url, quote=True)}">'
+        if creator.social_image_url else ""
+    )
+    safe_title = html.escape(title, quote=True)
+    safe_description = html.escape(description, quote=True)
+    safe_url = html.escape(canonical_url, quote=True)
+    return HTMLResponse(f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{safe_title}</title>
+<meta name="description" content="{safe_description}">
+<link rel="canonical" href="{safe_url}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="LinkQaz">
+<meta property="og:title" content="{safe_title}">
+<meta property="og:description" content="{safe_description}">
+<meta property="og:url" content="{safe_url}">
+<meta name="twitter:card" content="{"summary_large_image" if creator.social_image_url else "summary"}">
+<meta name="twitter:title" content="{safe_title}">
+<meta name="twitter:description" content="{safe_description}">
+{image_meta}
+<link rel="stylesheet" href="/assets/index.css">
+</head>
+<body>
+<div id="root"></div>
+<script type="module" src="/assets/index.js"></script>
+</body>
+</html>""")
 
 
 @app.get("/api/v1/creators/{username}", response_model=CreatorRead)
