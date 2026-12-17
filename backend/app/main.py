@@ -1,14 +1,29 @@
+import os
+import re
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 from urllib.parse import urlparse
 
+import jwt
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pwdlib import PasswordHash
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from .database import Base, Creator, CreatorLink, engine, get_db
+
+JWT_SECRET = os.getenv("JWT_SECRET")
+if not JWT_SECRET and os.getenv("APP_ENV") == "production":
+    raise RuntimeError("JWT_SECRET must be configured in production")
+JWT_SECRET = JWT_SECRET or "local-development-secret-change-before-deploy"
+JWT_ALGORITHM = "HS256"
+ACCESS_TOKEN_MINUTES = 60
+password_hash = PasswordHash.recommended()
+bearer_scheme = HTTPBearer(auto_error=False)
 
 
 @asynccontextmanager
@@ -19,18 +34,43 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="LinkQaz API",
-    description="API for creator profiles and public links.",
-    version="0.1.0",
+    description="API for creator profiles, authentication, and public links.",
+    version="0.2.0",
     lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:5173").split(","),
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["*"],
 )
+
+
+class RegisterRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=255)
+    password: str = Field(min_length=8, max_length=128)
+    username: str = Field(pattern=r"^[a-zA-Z0-9_]{3,40}$")
+    display_name: str = Field(min_length=1, max_length=100)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", normalized):
+            raise ValueError("Enter a valid email address")
+        return normalized
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
 
 
 class LinkCreate(BaseModel):
@@ -49,7 +89,6 @@ class LinkCreate(BaseModel):
 
 class LinkRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-
     id: int
     title: str
     url: str
@@ -57,17 +96,12 @@ class LinkRead(BaseModel):
     is_active: bool
 
 
-class CreatorCreate(BaseModel):
-    username: str = Field(pattern=r"^[a-zA-Z0-9_]{3,40}$")
-    display_name: str = Field(min_length=1, max_length=100)
-    bio: str = Field(default="", max_length=500)
-
-
 class CreatorRead(BaseModel):
     id: int
     username: str
     display_name: str
     bio: str
+    is_published: bool
     links: list[LinkRead]
 
 
@@ -81,8 +115,45 @@ def creator_to_response(creator: Creator) -> CreatorRead:
         username=creator.username,
         display_name=creator.display_name,
         bio=creator.bio,
+        is_published=creator.is_published,
         links=[LinkRead.model_validate(link) for link in active_links],
     )
+
+
+def create_access_token(creator_id: int) -> str:
+    expires = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_MINUTES)
+    return jwt.encode(
+        {"sub": str(creator_id), "exp": expires},
+        JWT_SECRET,
+        algorithm=JWT_ALGORITHM,
+    )
+
+
+def get_current_creator(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    db: Annotated[Session, Depends(get_db)],
+) -> Creator:
+    unauthorized = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Valid authentication token required",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    if credentials is None:
+        raise unauthorized
+    try:
+        payload = jwt.decode(credentials.credentials, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        creator_id = int(payload["sub"])
+    except (jwt.InvalidTokenError, KeyError, TypeError, ValueError):
+        raise unauthorized
+    creator = db.get(Creator, creator_id)
+    if not creator or not creator.password_hash:
+        raise unauthorized
+    return creator
+
+
+def require_owner(creator: Creator, username: str) -> None:
+    if creator.username != username.lower():
+        raise HTTPException(status_code=403, detail="You can only manage your own creator page")
 
 
 @app.get("/health", tags=["operations"])
@@ -90,29 +161,54 @@ def health() -> dict[str, str]:
     return {"status": "ok", "service": "linkqaz-api"}
 
 
-@app.post("/api/v1/creators", response_model=CreatorRead, status_code=status.HTTP_201_CREATED)
-def create_creator(payload: CreatorCreate, db: Annotated[Session, Depends(get_db)]):
-    existing = db.scalar(select(Creator).where(Creator.username == payload.username.lower()))
+@app.post("/api/v1/auth/register", response_model=TokenResponse, status_code=201)
+def register(payload: RegisterRequest, db: Annotated[Session, Depends(get_db)]):
+    username = payload.username.lower()
+    existing = db.scalar(
+        select(Creator).where(
+            (Creator.username == username) | (Creator.email == payload.email)
+        )
+    )
     if existing:
-        raise HTTPException(status_code=409, detail="Username is already taken")
-
+        raise HTTPException(status_code=409, detail="Email or username is already registered")
     creator = Creator(
-        username=payload.username.lower(),
+        username=username,
+        email=payload.email,
+        password_hash=password_hash.hash(payload.password),
         display_name=payload.display_name,
-        bio=payload.bio,
     )
     db.add(creator)
     db.commit()
     db.refresh(creator)
+    return TokenResponse(access_token=create_access_token(creator.id))
+
+
+@app.post("/api/v1/auth/login", response_model=TokenResponse)
+def login(payload: LoginRequest, db: Annotated[Session, Depends(get_db)]):
+    email = payload.email.strip().lower()
+    creator = db.scalar(select(Creator).where(Creator.email == email))
+    if not creator or not creator.password_hash or not password_hash.verify(
+        payload.password, creator.password_hash
+    ):
+        raise HTTPException(status_code=401, detail="Incorrect email or password")
+    return TokenResponse(access_token=create_access_token(creator.id))
+
+
+@app.get("/api/v1/auth/me", response_model=CreatorRead)
+def get_me(creator: Annotated[Creator, Depends(get_current_creator)],
+           db: Annotated[Session, Depends(get_db)]):
+    creator = db.scalar(
+        select(Creator).options(selectinload(Creator.links)).where(Creator.id == creator.id)
+    )
     return creator_to_response(creator)
 
 
 @app.get("/api/v1/creators/{username}", response_model=CreatorRead)
 def get_creator(username: str, db: Annotated[Session, Depends(get_db)]):
     creator = db.scalar(
-        select(Creator)
-        .options(selectinload(Creator.links))
-        .where(Creator.username == username.lower(), Creator.is_published.is_(True))
+        select(Creator).options(selectinload(Creator.links)).where(
+            Creator.username == username.lower(), Creator.is_published.is_(True)
+        )
     )
     if not creator:
         raise HTTPException(status_code=404, detail="Published creator not found")
@@ -120,19 +216,18 @@ def get_creator(username: str, db: Annotated[Session, Depends(get_db)]):
 
 
 @app.patch("/api/v1/creators/{username}/publish", response_model=CreatorRead)
-def publish_creator(username: str, db: Annotated[Session, Depends(get_db)]):
-    """Development-only publish action; authentication must be added before production."""
-    creator = db.scalar(
-        select(Creator)
-        .options(selectinload(Creator.links))
-        .where(Creator.username == username.lower())
-    )
-    if not creator:
-        raise HTTPException(status_code=404, detail="Creator not found")
+def publish_creator(
+    username: str,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    require_owner(creator, username)
     creator.is_published = True
     db.commit()
-    db.refresh(creator)
-    return creator_to_response(creator)
+    refreshed = db.scalar(
+        select(Creator).options(selectinload(Creator.links)).where(Creator.id == creator.id)
+    )
+    return creator_to_response(refreshed)
 
 
 @app.post(
@@ -143,12 +238,10 @@ def publish_creator(username: str, db: Annotated[Session, Depends(get_db)]):
 def add_link(
     username: str,
     payload: LinkCreate,
+    creator: Annotated[Creator, Depends(get_current_creator)],
     db: Annotated[Session, Depends(get_db)],
 ):
-    creator = db.scalar(select(Creator).where(Creator.username == username.lower()))
-    if not creator:
-        raise HTTPException(status_code=404, detail="Creator not found")
-
+    require_owner(creator, username)
     link = CreatorLink(
         creator_id=creator.id,
         title=payload.title,
@@ -165,11 +258,14 @@ def add_link(
 def update_link(
     link_id: int,
     payload: LinkCreate,
+    creator: Annotated[Creator, Depends(get_current_creator)],
     db: Annotated[Session, Depends(get_db)],
 ):
     link = db.get(CreatorLink, link_id)
     if not link:
         raise HTTPException(status_code=404, detail="Link not found")
+    if link.creator_id != creator.id:
+        raise HTTPException(status_code=403, detail="You cannot edit another creator's link")
     link.title = payload.title
     link.url = payload.url
     link.position = payload.position
@@ -179,9 +275,15 @@ def update_link(
 
 
 @app.delete("/api/v1/links/{link_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_link(link_id: int, db: Annotated[Session, Depends(get_db)]):
+def delete_link(
+    link_id: int,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
     link = db.get(CreatorLink, link_id)
     if not link:
         raise HTTPException(status_code=404, detail="Link not found")
+    if link.creator_id != creator.id:
+        raise HTTPException(status_code=403, detail="You cannot delete another creator's link")
     db.delete(link)
     db.commit()
