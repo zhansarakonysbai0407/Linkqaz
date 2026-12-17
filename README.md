@@ -288,3 +288,17 @@ The repository currently provides a Docker Compose-based development and CI envi
 - The feature/public-creator-page development branch also runs the PR verification suite on pushes.
 - Main-branch pushes run the separate Release validation workflow for the full Compose runtime, readiness, backup/restore, security headers, and browser regression checks.
 - A manual workflow dispatch is available for CI and release validation.
+
+
+### Account data export and deletion
+
+Authenticated creators can download a JSON export from `GET /api/v1/account/export`.
+The export contains their profile fields, links, and submitted lead records; it excludes
+password hashes, authentication tokens, and other creators' data.
+
+Creators can permanently delete their account with `DELETE /api/v1/account` by
+providing their current password in the request body. Deletion removes the creator,
+their links, click analytics for those links, submitted leads, and AI audit events.
+This MVP applies full deletion to these creator-owned records rather than retaining
+personal lead or analytics data. The operation is irreversible; clients should ask
+the user to confirm before sending it.
