@@ -18,6 +18,8 @@ def test_openapi_contains_core_product_routes():
         "/api/v1/auth/register": {"post"},
         "/api/v1/auth/login": {"post"},
         "/api/v1/auth/me": {"get"},
+        "/api/v1/account/export": {"get"},
+        "/api/v1/account": {"delete"},
         "/api/v1/creators/{username}": {"get"},
         "/api/v1/creators/{username}/links": {"post"},
         "/api/v1/links/{link_id}": {"patch", "delete"},
