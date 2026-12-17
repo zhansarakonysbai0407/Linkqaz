@@ -302,3 +302,12 @@ their links, click analytics for those links, submitted leads, and AI audit even
 This MVP applies full deletion to these creator-owned records rather than retaining
 personal lead or analytics data. The operation is irreversible; clients should ask
 the user to confirm before sending it.
+
+
+### Link categories
+
+Creators can optionally assign a category (up to 40 characters) to each link.
+The dashboard supports setting or changing a category while adding or editing a
+link. Public creator pages group categorized links under their category headings;
+links without a category remain available in an "Other links" section. Existing
+links are preserved as uncategorized by the database migration.
