@@ -208,6 +208,21 @@ export function DashboardApp() {
     finally { setBusy(false); }
   }
 
+  async function renameLinkCategory(event) {
+    event.preventDefault();
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await api("/api/v1/creators/" + creator.username + "/categories/rename", {
+        method: "PATCH",
+        body: JSON.stringify(renameCategory),
+      }, token);
+      setCreator(await api("/api/v1/auth/me", {}, token));
+      setRenameCategory({ old_category: "", new_category: "" });
+      setNotice("Category renamed on " + result.updated_links + " link(s).");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
   async function saveProfile(event) {
     event.preventDefault();
     setBusy(true); setError(""); setNotice("");
@@ -621,6 +636,14 @@ export function DashboardApp() {
                   </div>
                 </article>
               ))}
+            </section>
+            <section className="panel">
+              <h2>Rename a link category</h2>
+              <form className="link-form" onSubmit={renameLinkCategory}>
+                <label>Current category<input value={renameCategory.old_category} onChange={e => setRenameCategory({ ...renameCategory, old_category: e.target.value })} maxLength="40" required /></label>
+                <label>New category name<input value={renameCategory.new_category} onChange={e => setRenameCategory({ ...renameCategory, new_category: e.target.value })} maxLength="40" required /></label>
+                <button className="save-small" disabled={busy || !renameCategory.old_category.trim() || !renameCategory.new_category.trim()}>Rename category</button>
+              </form>
             </section>
             <section className="panel links-panel">
               <div className="panel-title"><h2>Your links</h2><span>{creator.links.length} links</span></div>
