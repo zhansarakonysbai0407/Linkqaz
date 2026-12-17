@@ -593,7 +593,7 @@ def test_telegram_notification_is_optional_and_sent_after_lead_save(monkeypatch)
     assert response.status_code == 201
     assert len(calls) == 1
     assert "bot12345" not in calls[0][0]
-    assert "bot-test-bot-token" in calls[0][0]
+    assert "bottest-bot-token" in calls[0][0]
     assert "aigerim@example.com" in calls[0][1]["text"]
 
 
