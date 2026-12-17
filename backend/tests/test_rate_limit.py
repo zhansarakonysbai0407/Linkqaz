@@ -78,3 +78,28 @@ def test_redis_rate_limit_uses_shared_counter_and_sets_expiry_once():
     assert not second.allowed
     assert redis.count == 2
     assert redis.expiry == 60
+
+
+
+def test_rate_limit_policy_reads_per_route_environment_configuration(monkeypatch):
+    monkeypatch.setenv("RATE_LIMIT_REGISTER_PER_MINUTE", "2")
+    monkeypatch.setenv("RATE_LIMIT_LOGIN_PER_MINUTE", "3")
+    monkeypatch.setenv("RATE_LIMIT_PUBLIC_LEADS_PER_MINUTE", "4")
+    monkeypatch.setenv("RATE_LIMIT_TRACKED_REDIRECTS_PER_MINUTE", "5")
+
+    assert rate_limit_policy("POST", "/api/v1/auth/register") == ("register", 2, 60)
+    assert rate_limit_policy("POST", "/api/v1/auth/login") == ("login", 3, 60)
+    assert rate_limit_policy("POST", "/api/v1/creators/demo/leads") == ("public-leads", 4, 60)
+    assert rate_limit_policy("GET", "/r/123") == ("tracked-redirects", 5, 60)
+
+
+def test_rate_limit_policy_rejects_non_positive_or_invalid_configuration(monkeypatch):
+    import pytest
+
+    monkeypatch.setenv("RATE_LIMIT_REGISTER_PER_MINUTE", "0")
+    with pytest.raises(RuntimeError, match="RATE_LIMIT_REGISTER_PER_MINUTE"):
+        rate_limit_policy("POST", "/api/v1/auth/register")
+
+    monkeypatch.setenv("RATE_LIMIT_REGISTER_PER_MINUTE", "many")
+    with pytest.raises(RuntimeError, match="RATE_LIMIT_REGISTER_PER_MINUTE"):
+        rate_limit_policy("POST", "/api/v1/auth/register")
