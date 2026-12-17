@@ -14,7 +14,7 @@ This runbook covers the PostgreSQL service in the local/staging Docker Compose s
 
 ```bash
 docker compose up -d db
-BACKUP_FILE="backups/linkqaz-$(date -u +%Y%m%dT%H%M%SZ).dump" ./infra/backup/backup.sh
+BACKUP_FILE="backups/linkqaz-$(date -u +%Y%m%dT%H%M%SZ).dump" bash infra/backup/backup.sh
 ```
 
 The script uses PostgreSQL custom archive format, validates the archive with `pg_restore --list`, creates the file with restrictive permissions (0600), and only publishes the final filename after validation.
@@ -29,7 +29,7 @@ Keep at least one encrypted copy in a separate account or storage location with 
 RESTORE_DATABASE=linkqaz_restore_test \
 BACKUP_FILE=backups/linkqaz-example.dump \
 RESTORE_CONFIRM=YES \
-./infra/backup/restore.sh
+bash infra/backup/restore.sh
 ```
 
 The target database must already exist. For a production recovery, stop application writes, create a fresh pre-restore backup, restore to the intended database, validate schema and representative records, run API smoke tests, then resume traffic. Keep the pre-restore backup until recovery is accepted.
