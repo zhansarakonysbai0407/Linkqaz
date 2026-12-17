@@ -279,3 +279,16 @@ input, textarea, select { min-width: 0; max-width: 100%; }
 }
 .public-page.theme-sunset .eyebrow { color: #ffb37b; }
 .public-page.theme-sunset .public-brand .brand-mark { background: #ffb37b; color: #24191f; }
+
+
+.text-action {
+  display: inline-block;
+  margin: 12px 8px 0 0;
+  padding: 6px 0;
+  color: #b6f36b;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 700;
+}
+.text-action:hover { text-decoration: underline; }
