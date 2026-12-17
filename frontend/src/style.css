@@ -103,3 +103,9 @@ textarea::placeholder { color: #738197; }
   .managed-link { align-items: flex-start; }
   .managed-actions { flex-direction: column; align-items: stretch; }
 }
+
+.analytics-total { display: flex; align-items: baseline; gap: 12px; margin: 14px 0 20px; }
+.analytics-total strong { color: #b6f36b; font-size: 42px; letter-spacing: -.06em; }
+.analytics-total span { color: #9eabbc; font-size: 12px; }
+.analytics-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid #2d3a4f; color: #dce3ed; font-size: 12px; }
+.analytics-row strong { color: #b6f36b; font-variant-numeric: tabular-nums; }
