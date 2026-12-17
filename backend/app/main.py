@@ -20,7 +20,7 @@ from sqlalchemy import and_, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
-from .database import Base, Creator, CreatorLead, CreatorLink, LinkClick, engine, get_db
+from .database import AIAuditEvent, Base, Creator, CreatorLead, CreatorLink, LinkClick, engine, get_db
 from .ai_prompts import BIO_PROMPT_VERSION, BIO_SYSTEM_PROMPT, build_bio_user_prompt, normalize_bio_output
 
 load_dotenv()
@@ -107,6 +107,17 @@ class BioGenerationRequest(BaseModel):
 class BioGenerationResponse(BaseModel):
     bio: str
     prompt_version: str
+    requires_confirmation: bool = True
+
+
+class AIAuditRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    action_name: str
+    prompt_version: str
+    status: str
+    confirmation_required: bool
+    created_at: datetime
 
 
 
@@ -294,14 +305,29 @@ def require_owner(creator: Creator, username: str) -> None:
 async def generate_creator_bio(
     payload: BioGenerationRequest,
     creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
 ):
-    """Generate an editable creator bio using an OpenAI-compatible chat completion API."""
+    """Generate an editable draft; the creator must explicitly save it."""
+    audit = AIAuditEvent(
+        creator_id=creator.id,
+        action_name="generate_bio_draft",
+        prompt_version=BIO_PROMPT_VERSION,
+        status="started",
+        confirmation_required=True,
+    )
+    db.add(audit)
+    db.commit()
+    db.refresh(audit)
+
     api_key = os.getenv("AI_API_KEY", "").strip()
     if not api_key:
+        audit.status = "failed"
+        db.commit()
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="AI bio generation is not configured. Set AI_API_KEY on the backend.",
         )
+
     base_url = os.getenv("AI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
     model = os.getenv("AI_MODEL", "gpt-4o-mini")
     prompt = build_bio_user_prompt(
@@ -329,12 +355,34 @@ async def generate_creator_bio(
             response.raise_for_status()
             result = response.json()
         bio = normalize_bio_output(result["choices"][0]["message"]["content"])
-        return BioGenerationResponse(bio=bio, prompt_version=BIO_PROMPT_VERSION)
+        audit.status = "succeeded"
+        db.commit()
+        return BioGenerationResponse(
+            bio=bio,
+            prompt_version=BIO_PROMPT_VERSION,
+            requires_confirmation=True,
+        )
     except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError):
+        audit.status = "failed"
+        db.commit()
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="The AI provider could not generate a bio. Please try again.",
         )
+
+
+@app.get("/api/v1/ai/audit", response_model=list[AIAuditRead], tags=["ai"])
+def list_ai_audit_events(
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    """Return metadata-only AI audit events for the authenticated creator."""
+    return db.scalars(
+        select(AIAuditEvent)
+        .where(AIAuditEvent.creator_id == creator.id)
+        .order_by(AIAuditEvent.created_at.desc(), AIAuditEvent.id.desc())
+        .limit(100)
+    ).all()
 
 
 @app.get("/health", tags=["operations"])
