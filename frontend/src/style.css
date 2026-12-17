@@ -89,3 +89,13 @@ footer { border-top: 1px solid #344052; padding-top: 20px; color: #8390a3; font-
 .public-link-card span:last-child { color: #b6f36b; }
 .public-footnote { color: #8390a3; font-size: 11px; margin-top: 30px; }
 @media (max-width: 600px) { .public-card { margin: 48px auto; padding: 26px 18px; } }
+
+/* Creator analytics dashboard */
+.analytics-total { display: flex; align-items: baseline; gap: 12px; margin: 18px 0; }
+.analytics-total strong { color: #b6f36b; font-size: 42px; letter-spacing: -.06em; }
+.analytics-total span, .analytics-highlight { color: #9eabbc; font-size: 12px; }
+.analytics-highlight strong { color: #f7f8fb; }
+.analytics-list { display: grid; gap: 10px; margin-top: 18px; }
+.analytics-row { display: flex; justify-content: space-between; gap: 16px; padding-top: 10px; border-top: 1px solid #2d3a4f; font-size: 12px; }
+.analytics-row span { color: #dce3ed; }
+.analytics-row strong { color: #b6f36b; }
