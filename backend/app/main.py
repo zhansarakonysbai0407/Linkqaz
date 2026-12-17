@@ -294,11 +294,11 @@ async def apply_rate_limits(request, call_next):
         "/api/v1/auth/login",
     }:
         bucket = "auth"
-        limit = int(os.getenv("AUTH_RATE_LIMIT", "10"))
+        limit = int(os.getenv("AUTH_RATE_LIMIT", "60"))
         window = int(os.getenv("AUTH_RATE_WINDOW_SECONDS", "60"))
     elif request.method == "POST" and re.fullmatch(r"/api/v1/creators/[^/]+/leads", path):
         bucket = "lead"
-        limit = int(os.getenv("LEAD_RATE_LIMIT", "5"))
+        limit = int(os.getenv("LEAD_RATE_LIMIT", "10"))
         window = int(os.getenv("LEAD_RATE_WINDOW_SECONDS", "60"))
     else:
         return await call_next(request)
