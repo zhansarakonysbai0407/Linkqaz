@@ -25,6 +25,20 @@ async function api(path, options = {}, token = "") {
   return response.status === 204 ? null : response.json();
 }
 
+function toDateTimeLocal(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+function linkScheduleStatus(link) {
+  if (!link.is_active) return "Inactive";
+  const now = Date.now();
+  if (link.publish_at && new Date(link.publish_at).getTime() > now) return "Scheduled";
+  if (link.expires_at && new Date(link.expires_at).getTime() <= now) return "Expired";
+  return "Active";
+}
+
 export function PublicProfile({ username }) {
   const [creator, setCreator] = useState(null);
   const [error, setError] = useState("");
@@ -118,7 +132,7 @@ export function DashboardApp() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [auth, setAuth] = useState({ email: "", password: "", username: "", display_name: "" });
-  const [link, setLink] = useState({ title: "", url: "", category: "" });
+  const [link, setLink] = useState({ title: "", url: "", category: "", publish_at: "", expires_at: "" });
   const [renameCategory, setRenameCategory] = useState({ old_category: "", new_category: "" });
   const [profile, setProfile] = useState({ display_name: "", bio: "", theme: "classic" });
   const [aiBrief, setAiBrief] = useState("");
@@ -198,12 +212,12 @@ export function DashboardApp() {
     try {
       await api(`/api/v1/creators/${creator.username}/links`, {
         method: "POST",
-        body: JSON.stringify({ ...link, position: creator.links.length }),
+        body: JSON.stringify({ ...link, publish_at: link.publish_at ? new Date(link.publish_at).toISOString() : null, expires_at: link.expires_at ? new Date(link.expires_at).toISOString() : null, position: creator.links.length }),
       }, token);
       const updated = await api("/api/v1/auth/me", {}, token);
       setCreator(updated);
       setAnalytics(await api("/api/v1/analytics", {}, token));
-      setLink({ title: "", url: "", category: "" });
+      setLink({ title: "", url: "", category: "", publish_at: "", expires_at: "" });
       setNotice("Link added successfully.");
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
@@ -396,6 +410,8 @@ export function DashboardApp() {
           url: editingLink.url,
           position: editingLink.position,
           category: editingLink.category?.trim() || null,
+          publish_at: editingLink.publish_at ? new Date(editingLink.publish_at).toISOString() : null,
+          expires_at: editingLink.expires_at ? new Date(editingLink.expires_at).toISOString() : null,
         }),
       }, token);
       setCreator(await api("/api/v1/auth/me", {}, token));
@@ -570,6 +586,8 @@ export function DashboardApp() {
                 <label>Link title<input value={link.title} onChange={e => setLink({ ...link, title: e.target.value })} placeholder="My portfolio" maxLength="80" required /></label>
                 <label>Destination URL<input type="url" value={link.url} onChange={e => setLink({ ...link, url: e.target.value })} placeholder="https://example.com" required /></label>
                 <label>Category (optional)<input value={link.category} onChange={e => setLink({ ...link, category: e.target.value })} placeholder="Portfolio, Social, Projects" maxLength="40" /></label>
+                <label>Publish at (optional)<input aria-label="Publish link at" type="datetime-local" value={link.publish_at} onChange={e => setLink({ ...link, publish_at: e.target.value })} /></label>
+                <label>Expires at (optional)<input aria-label="Expire link at" type="datetime-local" value={link.expires_at} onChange={e => setLink({ ...link, expires_at: e.target.value })} /></label>
                 <button className="cta" disabled={busy}>Add link +</button>
               </form>
             </section>
@@ -657,6 +675,8 @@ export function DashboardApp() {
                       <input aria-label="Link title" value={editingLink.title} onChange={e => setEditingLink({ ...editingLink, title: e.target.value })} maxLength="80" required />
                       <input aria-label="Link URL" type="url" value={editingLink.url} onChange={e => setEditingLink({ ...editingLink, url: e.target.value })} required />
                       <input aria-label="Link category" value={editingLink.category || ""} onChange={e => setEditingLink({ ...editingLink, category: e.target.value })} placeholder="Category (optional)" maxLength="40" />
+                      <label>Publish at<input aria-label="Edit publish link at" type="datetime-local" value={editingLink.publish_at || ""} onChange={e => setEditingLink({ ...editingLink, publish_at: e.target.value })} /></label>
+                      <label>Expires at<input aria-label="Edit expire link at" type="datetime-local" value={editingLink.expires_at || ""} onChange={e => setEditingLink({ ...editingLink, expires_at: e.target.value })} /></label>
                       <div className="inline-actions">
                         <button className="save-small" disabled={busy}>Save</button>
                         <button type="button" className="cancel-small" onClick={() => setEditingLink(null)}>Cancel</button>
@@ -664,11 +684,11 @@ export function DashboardApp() {
                     </form>
                   ) : (
                     <>
-                      <div><strong>{item.title}</strong>{item.category && <span className="muted">{item.category}</span>}<a href={item.url} target="_blank" rel="noreferrer">{item.url}</a></div>
+                      <div><strong>{item.title}</strong><span className="muted">{linkScheduleStatus(item)}</span>{item.category && <span className="muted">{item.category}</span>}<a href={item.url} target="_blank" rel="noreferrer">{item.url}</a></div>
                       <div className="managed-actions">
                         <button className="order-button" onClick={() => reorderLinks(item.id, -1)} disabled={busy || creator.links[0]?.id === item.id} aria-label={`Move ${item.title} up`}>↑</button>
                         <button className="order-button" onClick={() => reorderLinks(item.id, 1)} disabled={busy || creator.links[creator.links.length - 1]?.id === item.id} aria-label={`Move ${item.title} down`}>↓</button>
-                        <button className="edit-button" onClick={() => setEditingLink({ ...item })} disabled={busy}>Edit</button>
+                        <button className="edit-button" onClick={() => setEditingLink({ ...item, publish_at: toDateTimeLocal(item.publish_at), expires_at: toDateTimeLocal(item.expires_at) })} disabled={busy}>Edit</button>
                         <button className="remove-button" onClick={() => removeLink(item.id)} disabled={busy} aria-label={`Remove ${item.title}`}>Remove</button>
                       </div>
                     </>
