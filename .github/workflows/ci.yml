@@ -107,6 +107,15 @@ jobs:
           docker compose ps -a
           docker compose logs backend
           curl --fail --retry 20 --retry-all-errors --retry-delay 3 http://localhost:8000/ready
+      - name: Exercise PostgreSQL backup and restore
+        run: |
+          set -euo pipefail
+          mkdir -p backups
+          trap 'docker compose exec -T db dropdb --if-exists -U linkqaz linkqaz_restore_test >/dev/null 2>&1 || true' EXIT
+          BACKUP_FILE=backups/ci-backup.dump bash infra/backup/backup.sh
+          docker compose exec -T db createdb -U linkqaz linkqaz_restore_test
+          RESTORE_DATABASE=linkqaz_restore_test BACKUP_FILE=backups/ci-backup.dump RESTORE_CONFIRM=YES bash infra/backup/restore.sh
+          docker compose exec -T db psql -U linkqaz -d linkqaz_restore_test -tAc "SELECT to_regclass('public.alembic_version') IS NOT NULL" | grep -qx t
       - name: Verify frontend security headers
         run: |
           curl --fail --silent --show-error -D response-headers.txt -o /dev/null http://localhost:3000/
