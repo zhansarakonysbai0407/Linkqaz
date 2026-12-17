@@ -128,6 +128,8 @@ export function DashboardApp() {
   const [token, setToken] = useState(() => localStorage.getItem("linkqaz_token") || "");
   const [creator, setCreator] = useState(null);
   const [mode, setMode] = useState("register");
+  const [forgotPassword, setForgotPassword] = useState(false);
+  const [resetRequestEmail, setResetRequestEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -196,6 +198,12 @@ export function DashboardApp() {
       const path = mode === "register" ? "/api/v1/auth/register" : "/api/v1/auth/login";
       const payload = mode === "register" ? auth : { email: auth.email, password: auth.password };
       const result = await api(path, { method: "POST", body: JSON.stringify(payload) });
+      if (result.verification_required) {
+        setNotice(result.message || "Check your email for a verification link before signing in.");
+        setMode("login");
+        return;
+      }
+      if (!result.access_token) throw new Error("Authentication response did not include a session token.");
       localStorage.setItem("linkqaz_token", result.access_token);
       setToken(result.access_token);
       setNotice("You're signed in. Welcome to LinkQaz!");
@@ -204,6 +212,20 @@ export function DashboardApp() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function requestPasswordReset(event) {
+    event.preventDefault();
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await api("/api/v1/auth/password-reset/request", {
+        method: "POST",
+        body: JSON.stringify({ email: resetRequestEmail }),
+      });
+      setNotice(result.message);
+      setForgotPassword(false);
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
   }
 
   async function addLink(event) {
@@ -525,6 +547,13 @@ export function DashboardApp() {
             <label>Email<input name="email" type="email" value={auth.email} onChange={updateAuth} placeholder="you@example.com" required /></label>
             <label>Password<input name="password" type="password" value={auth.password} onChange={updateAuth} placeholder="At least 8 characters" minLength="8" required /></label>
             <button className="cta full" disabled={busy}>{busy ? "Please wait..." : mode === "register" ? "Create my page ↗" : "Sign in ↗"}</button>
+            {mode === "login" && <button type="button" className="text-action" onClick={() => { setForgotPassword(value => !value); setResetRequestEmail(auth.email); setError(""); }}>{forgotPassword ? "Back to sign in" : "Forgot password?"}</button>}
+            {forgotPassword && (
+              <form className="link-form" onSubmit={requestPasswordReset}>
+                <label>Email address<input type="email" value={resetRequestEmail} onChange={e => setResetRequestEmail(e.target.value)} required /></label>
+                <button className="save-small" disabled={busy}>Send password reset link</button>
+              </form>
+            )}
             <p className="fine-print">By continuing, you agree to use LinkQaz responsibly. Keep your password private.</p>
           </form>
         </section>
@@ -706,7 +735,69 @@ export function DashboardApp() {
   );
 }
 
+export function EmailVerificationPage() {
+  const [message, setMessage] = useState("Verifying your email address…");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const token = new URLSearchParams(window.location.search).get("token");
+    if (!token) { setError("Verification token is missing."); setMessage(""); return; }
+    api("/api/v1/auth/verify-email/confirm", {
+      method: "POST", body: JSON.stringify({ token }),
+    }).then(result => setMessage(result.message))
+      .catch(err => { setError(err.message); setMessage(""); });
+  }, []);
+  return (
+    <main className="public-page">
+      <section className="public-card">
+        <p className="eyebrow">LINKQAZ ACCOUNT</p>
+        <h1>Email verification</h1>
+        {message && <p role="status">{message}</p>}
+        {error && <p className="feedback error" role="alert">{error}</p>}
+        <a className="cta" href="/">Go to sign in ↗</a>
+      </section>
+    </main>
+  );
+}
+
+export function PasswordResetPage() {
+  const [password, setPassword] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const token = new URLSearchParams(window.location.search).get("token") || "";
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const result = await api("/api/v1/auth/password-reset/confirm", {
+        method: "POST",
+        body: JSON.stringify({ token, new_password: password }),
+      });
+      setMessage(result.message);
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+  return (
+    <main className="public-page">
+      <section className="public-card">
+        <p className="eyebrow">LINKQAZ ACCOUNT</p>
+        <h1>Reset password</h1>
+        {!token ? <p className="feedback error" role="alert">Password reset token is missing.</p> : message ? <p role="status">{message}</p> : (
+          <form className="link-form" onSubmit={submit}>
+            <label>New password<input type="password" value={password} onChange={e => setPassword(e.target.value)} minLength="8" maxLength="128" required /></label>
+            {error && <p className="feedback error" role="alert">{error}</p>}
+            <button className="cta full" disabled={busy}>{busy ? "Updating…" : "Update password"}</button>
+          </form>
+        )}
+        {message && <a className="cta" href="/">Return to sign in ↗</a>}
+      </section>
+    </main>
+  );
+}
+
 export function App() {
+  if (window.location.pathname === "/verify-email") return <EmailVerificationPage />;
+  if (window.location.pathname === "/reset-password") return <PasswordResetPage />;
   const publicMatch = window.location.pathname.match(/^\/u\/([a-zA-Z0-9_]{3,40})\/?$/);
   return publicMatch ? <PublicProfile username={publicMatch[1]} /> : <DashboardApp />;
 }
