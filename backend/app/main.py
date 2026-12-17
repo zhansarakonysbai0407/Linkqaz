@@ -111,6 +111,10 @@ class LinkRead(BaseModel):
     is_active: bool
 
 
+class LinkOrderUpdate(BaseModel):
+    link_ids: list[int] = Field(default_factory=list, max_length=100)
+
+
 class AnalyticsLinkRead(BaseModel):
     link_id: int
     title: str
@@ -306,6 +310,35 @@ def publish_creator(
 ):
     require_owner(creator, username)
     creator.is_published = True
+    db.commit()
+    refreshed = db.scalar(
+        select(Creator).options(selectinload(Creator.links)).where(Creator.id == creator.id)
+    )
+    return creator_to_response(refreshed)
+
+
+@app.patch("/api/v1/creators/{username}/links/reorder", response_model=CreatorRead)
+def reorder_creator_links(
+    username: str,
+    payload: LinkOrderUpdate,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    require_owner(creator, username)
+    links = db.scalars(
+        select(CreatorLink)
+        .where(CreatorLink.creator_id == creator.id, CreatorLink.is_active.is_(True))
+        .order_by(CreatorLink.position, CreatorLink.id)
+    ).all()
+    current_ids = [link.id for link in links]
+    if len(payload.link_ids) != len(set(payload.link_ids)) or set(payload.link_ids) != set(current_ids):
+        raise HTTPException(
+            status_code=422,
+            detail="link_ids must contain every active link exactly once",
+        )
+    links_by_id = {link.id: link for link in links}
+    for position, link_id in enumerate(payload.link_ids):
+        links_by_id[link_id].position = position
     db.commit()
     refreshed = db.scalar(
         select(Creator).options(selectinload(Creator.links)).where(Creator.id == creator.id)
