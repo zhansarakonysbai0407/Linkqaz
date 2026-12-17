@@ -8,14 +8,15 @@ from urllib.parse import urlparse
 import jwt
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi.responses import RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from .database import Base, Creator, CreatorLink, engine, get_db
+from .database import Base, Creator, CreatorLink, LinkClick, engine, get_db
 
 load_dotenv()
 JWT_SECRET = os.getenv("JWT_SECRET")
@@ -108,6 +109,17 @@ class LinkRead(BaseModel):
     url: str
     position: int
     is_active: bool
+
+
+class AnalyticsLinkRead(BaseModel):
+    link_id: int
+    title: str
+    clicks: int
+
+
+class AnalyticsRead(BaseModel):
+    total_clicks: int
+    links: list[AnalyticsLinkRead]
 
 
 class CreatorRead(BaseModel):
@@ -227,6 +239,39 @@ def get_creator(username: str, db: Annotated[Session, Depends(get_db)]):
     if not creator:
         raise HTTPException(status_code=404, detail="Published creator not found")
     return creator_to_response(creator)
+
+
+@app.get("/r/{link_id}", tags=["analytics"])
+def track_link_click(link_id: int, db: Annotated[Session, Depends(get_db)]):
+    link = db.get(CreatorLink, link_id)
+    if not link or not link.is_active:
+        raise HTTPException(status_code=404, detail="Link not found")
+    db.add(LinkClick(link_id=link.id))
+    db.commit()
+    return RedirectResponse(url=link.url, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
+
+
+@app.get("/api/v1/analytics", response_model=AnalyticsRead, tags=["analytics"])
+def get_creator_analytics(
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    rows = db.execute(
+        select(
+            CreatorLink.id,
+            CreatorLink.title,
+            func.count(LinkClick.id).label("clicks"),
+        )
+        .outerjoin(LinkClick, LinkClick.link_id == CreatorLink.id)
+        .where(CreatorLink.creator_id == creator.id)
+        .group_by(CreatorLink.id, CreatorLink.title, CreatorLink.position)
+        .order_by(CreatorLink.position, CreatorLink.id)
+    ).all()
+    links = [
+        AnalyticsLinkRead(link_id=row.id, title=row.title, clicks=row.clicks)
+        for row in rows
+    ]
+    return AnalyticsRead(total_clicks=sum(item.clicks for item in links), links=links)
 
 
 @app.patch("/api/v1/creators/{username}", response_model=CreatorRead)
