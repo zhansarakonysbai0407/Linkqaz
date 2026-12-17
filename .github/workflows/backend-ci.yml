@@ -29,6 +29,24 @@ jobs:
         env:
           DATABASE_URL: sqlite:///./migration_ci.db
         run: alembic upgrade head
+      - name: Verify existing database upgrade preserves creator data
+        env:
+          DATABASE_URL: sqlite:///./migration_existing_ci.db
+        run: |
+          python - <<'PY'
+          from app.database import Base, Creator, SessionLocal, engine
+          Base.metadata.create_all(bind=engine)
+          with SessionLocal() as db:
+              db.add(Creator(username="existing_creator", display_name="Existing Creator", bio="Keep this profile"))
+              db.commit()
+          PY
+          alembic upgrade head
+          python - <<'PY'
+          from app.database import Creator, SessionLocal
+          with SessionLocal() as db:
+              creator = db.query(Creator).filter_by(username="existing_creator").one()
+              assert creator.bio == "Keep this profile"
+          PY
       - name: Run API tests
         env:
           PYTHONPATH: .
