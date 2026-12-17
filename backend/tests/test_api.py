@@ -1075,6 +1075,8 @@ def test_creator_can_rename_all_owned_links_in_a_category():
     assert renamed.status_code == 200
     assert renamed.json() == {"updated_links": 2, "category": "Projects"}
 
+    client.patch("/api/v1/creators/rename_owner/publish", headers=owner_headers)
+    client.patch("/api/v1/creators/rename_other/publish", headers=other_headers)
     owner_page = client.get("/api/v1/creators/rename_owner")
     other_page = client.get("/api/v1/creators/rename_other")
     assert [item["category"] for item in owner_page.json()["links"]] == ["Projects", "Projects"]
@@ -1103,6 +1105,7 @@ def test_creator_can_select_a_valid_public_theme_and_invalid_theme_is_rejected()
     assert updated.status_code == 200
     assert updated.json()["theme"] == "ocean"
 
+    client.patch("/api/v1/creators/theme_creator/publish", headers=headers)
     public = client.get("/api/v1/creators/theme_creator")
     assert public.status_code == 200
     assert public.json()["theme"] == "ocean"
