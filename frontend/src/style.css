@@ -227,3 +227,20 @@ input, textarea, select { min-width: 0; max-width: 100%; }
     flex: 1 1 auto;
   }
 }
+
+.qr-code-preview {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.qr-code-preview img {
+  width: 148px;
+  height: 148px;
+  padding: 8px;
+  border: 1px solid var(--line, #dce4ef);
+  border-radius: 12px;
+  background: #fff;
+  image-rendering: pixelated;
+}
