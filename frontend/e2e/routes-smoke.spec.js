@@ -30,30 +30,35 @@ test("registration and sign-in modes render on the account route", async ({ page
 test("authenticated dashboard and public creator route render without blank pages", async ({ page }) => {
 
 
-  await page.route("**/auth/me", (route) =>
+  await page.route(/\/api\/v1\/auth\/me$/, (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(creator) }),
   );
-  await page.route("**/analytics", (route) =>
+  await page.route(/\/api\/v1\/analytics$/, (route) =>
     route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({ total_clicks: 0, links: [] }),
     }),
   );
-  await page.route("**/leads", (route) =>
+  await page.route(/\/api\/v1\/leads$/, (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: "[]" }),
   );
-  await page.route("**/creators/route_demo/telegram", (route) =>
+  await page.route(/\/api\/v1\/creators\/route_demo\/telegram$/, (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ chat_id: "" }) }),
   );
-  await page.route("**/creators/route_demo", (route) =>
+  await page.route(/\/api\/v1\/creators\/route_demo$/, (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(creator) }),
   );
 
   await page.goto("/");
   await page.evaluate(() => localStorage.setItem("linkqaz_token", "route-smoke-token"));
+  const currentCreatorResponsePromise = page.waitForResponse((response) =>
+    response.url().endsWith("/api/v1/auth/me") && response.request().method() === "GET",
+  );
   await page.reload();
   await expect.poll(() => page.evaluate(() => localStorage.getItem("linkqaz_token"))).toBe("route-smoke-token");
+  const currentCreatorResponse = await currentCreatorResponsePromise;
+  expect(currentCreatorResponse.status()).toBe(200);
   await expect(page.getByRole("heading", { name: /Hey, Route/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Your page" })).toBeVisible();
   await expect(page.getByRole("link", { name: /View your public page/ })).toHaveAttribute("href", "/u/route_demo");
@@ -63,7 +68,7 @@ test("authenticated dashboard and public creator route render without blank page
   await expect(page.getByRole("link", { name: /Portfolio/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Contact Route Demo" })).toBeVisible();
 
-  await page.getByRole("link", { name: /linkqaz/i }).click();
+  await page.getByRole("link", { name: /linkqaz/i }).first().click();
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("heading", { name: /Hey, Route/ })).toBeVisible();
 });
