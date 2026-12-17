@@ -30,23 +30,23 @@ test("registration and sign-in modes render on the account route", async ({ page
 test("authenticated dashboard and public creator route render without blank pages", async ({ page }) => {
 
 
-  await page.route("**/api/v1/auth/me", (route) =>
+  await page.route("**/auth/me", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(creator) }),
   );
-  await page.route("**/api/v1/analytics", (route) =>
+  await page.route("**/analytics", (route) =>
     route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({ total_clicks: 0, links: [] }),
     }),
   );
-  await page.route("**/api/v1/leads", (route) =>
+  await page.route("**/leads", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: "[]" }),
   );
-  await page.route("**/api/v1/creators/route_demo/telegram", (route) =>
+  await page.route("**/creators/route_demo/telegram", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ chat_id: "" }) }),
   );
-  await page.route("**/api/v1/creators/route_demo", (route) =>
+  await page.route("**/creators/route_demo", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(creator) }),
   );
 
