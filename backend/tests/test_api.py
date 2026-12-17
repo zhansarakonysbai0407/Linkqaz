@@ -356,3 +356,64 @@ def test_bio_suggestion_handles_provider_failure(monkeypatch):
         headers={"Authorization": f"Bearer {token}"},
     )
     assert response.status_code == 502
+
+
+def test_public_creator_can_receive_and_owner_can_list_leads():
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+    client.patch("/api/v1/creators/creator_one/publish", headers=headers)
+    submitted = client.post(
+        "/api/v1/creators/creator_one/leads",
+        json={"visitor_name": "  Alex  ", "visitor_email": " ALEX@EXAMPLE.COM ", "message": "I would like to discuss a collaboration."}
+    )
+    assert submitted.status_code == 201
+    assert submitted.json()["visitor_name"] == "Alex"
+    assert submitted.json()["visitor_email"] == "alex@example.com"
+
+    inbox = client.get(
+        "/api/v1/creators/creator_one/leads", headers=headers
+    )
+    assert inbox.status_code == 200
+    assert len(inbox.json()) == 1
+    assert inbox.json()[0]["message"] == "I would like to discuss a collaboration."
+
+
+def test_lead_submission_rejects_unknown_and_unpublished_creators():
+    unpublished = client.post(
+        "/api/v1/creators/creator_one/leads",
+        json={"visitor_name": "Alex", "visitor_email": "alex@example.com", "message": "Please contact me about a project."}
+    )
+    assert unpublished.status_code == 404
+
+    token = register_user()
+    client.patch("/api/v1/creators/creator_one/publish", headers={"Authorization": f"Bearer {token}"})
+    unknown = client.post(
+        "/api/v1/creators/missing_user/leads",
+        json={"visitor_name": "Alex", "visitor_email": "alex@example.com", "message": "Please contact me about a project."}
+    )
+    assert unknown.status_code == 404
+
+
+def test_lead_submission_validates_fields_and_inbox_is_private():
+    token = register_user()
+    owner_headers = {"Authorization": f"Bearer {token}"}
+    client.patch("/api/v1/creators/creator_one/publish", headers=owner_headers)
+    invalid_email = client.post(
+        "/api/v1/creators/creator_one/leads",
+        json={"visitor_name": "Alex", "visitor_email": "not-an-email", "message": "Please contact me about a project."}
+    )
+    short_message = client.post(
+        "/api/v1/creators/creator_one/leads",
+        json={"visitor_name": "Alex", "visitor_email": "alex@example.com", "message": "Hi"}
+    )
+    assert invalid_email.status_code == 422
+    assert short_message.status_code == 422
+
+    other_token = register_user("other@example.com", "other_user")
+    denied = client.get(
+        "/api/v1/creators/creator_one/leads",
+        headers={"Authorization": f"Bearer {other_token}"},
+    )
+    unauthorized = client.get("/api/v1/creators/creator_one/leads")
+    assert denied.status_code == 403
+    assert unauthorized.status_code == 401
