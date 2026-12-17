@@ -73,7 +73,7 @@ test("authenticated dashboard and public creator route render without blank page
   await expect(page.getByRole("heading", { name: "Social" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Portfolio/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /LinkedIn/ })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Other links" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Other links" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Personal site/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Contact Route Demo" })).toBeVisible();
 
