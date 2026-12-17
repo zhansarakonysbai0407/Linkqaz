@@ -121,6 +121,7 @@ function DashboardApp() {
   const [editingLink, setEditingLink] = useState(null);
   const [analytics, setAnalytics] = useState({ total_clicks: 0, links: [] });
   const [leads, setLeads] = useState([]);
+  const [telegramChatId, setTelegramChatId] = useState("");
 
   useEffect(() => {
     function handleSessionExpired() {
@@ -141,6 +142,7 @@ function DashboardApp() {
         setProfile({ display_name: data.display_name, bio: data.bio || "" });
         api("/api/v1/analytics", {}, token).then(setAnalytics).catch(() => {});
         api("/api/v1/leads", {}, token).then(setLeads).catch(() => {});
+        api("/api/v1/creators/" + data.username + "/telegram", {}, token).then(settings => setTelegramChatId(settings.chat_id || "")).catch(() => {});
       })
       .catch(() => {
         localStorage.removeItem("linkqaz_token");
@@ -197,6 +199,20 @@ function DashboardApp() {
       setCreator(updated);
       setProfile({ display_name: updated.display_name, bio: updated.bio || "" });
       setNotice("Profile updated successfully.");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function saveTelegramSettings(event) {
+    event.preventDefault();
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await api("/api/v1/creators/" + creator.username + "/telegram", {
+        method: "PATCH",
+        body: JSON.stringify({ chat_id: telegramChatId.trim() || null }),
+      }, token);
+      setTelegramChatId(result.chat_id || "");
+      setNotice(result.chat_id ? "Telegram destination saved. New leads will be sent to this chat." : "Creator-specific Telegram destination removed.");
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
   }
@@ -367,6 +383,15 @@ function DashboardApp() {
                 <label>Destination URL<input type="url" value={link.url} onChange={e => setLink({ ...link, url: e.target.value })} placeholder="https://example.com" required /></label>
                 <button className="cta" disabled={busy}>Add link +</button>
               </form>
+            </section>
+            <section className="panel">
+              <h2>Telegram notifications</h2>
+              <p className="muted">Connect your own Telegram chat to receive new collaboration requests. Start your LinkQaz bot first, then paste your chat ID here.</p>
+              <form onSubmit={saveTelegramSettings} className="link-form">
+                <label>Telegram chat ID<input value={telegramChatId} onChange={e => setTelegramChatId(e.target.value)} maxLength="100" placeholder="Example: 123456789" /></label>
+                <button className="cta" disabled={busy}>Save Telegram settings</button>
+              </form>
+              <p className="fine-print">Your chat ID is private to your account. The bot token remains stored only in the backend environment.</p>
             </section>
             <section className="panel links-panel leads-panel">
               <div className="panel-title"><h2>Collaboration requests</h2><span>{leads.length} requests</span></div>
