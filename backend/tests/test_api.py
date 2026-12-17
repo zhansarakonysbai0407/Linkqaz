@@ -793,3 +793,65 @@ def test_telegram_lead_notification_uses_creator_chat_setting(monkeypatch):
     )
     assert response.status_code == 201
     assert calls[0]["chat_id"] == "@creator_private_channel"
+
+
+def test_analytics_data_is_isolated_between_creators():
+    owner_token = register_user("owner@example.com", "owner_user")
+    owner_headers = {"Authorization": f"Bearer {owner_token}"}
+    created = client.post(
+        "/api/v1/creators/owner_user/links",
+        json={"title": "Owner link", "url": "https://owner.example.com", "position": 0},
+        headers=owner_headers,
+    )
+    assert created.status_code == 201
+    assert client.get(f"/r/{created.json()['id']}", follow_redirects=False).status_code == 307
+
+    stranger_token = register_user("stranger@example.com", "stranger_user")
+    stranger_analytics = client.get(
+        "/api/v1/analytics",
+        headers={"Authorization": f"Bearer {stranger_token}"},
+    )
+    assert stranger_analytics.status_code == 200
+    assert stranger_analytics.json() == {"total_clicks": 0, "links": []}
+
+
+def test_telegram_settings_cannot_be_read_by_another_creator():
+    owner_token = register_user("owner@example.com", "owner_user")
+    owner_headers = {"Authorization": f"Bearer {owner_token}"}
+    saved = client.patch(
+        "/api/v1/creators/owner_user/telegram",
+        json={"chat_id": "@private_creator_chat"},
+        headers=owner_headers,
+    )
+    assert saved.status_code == 200
+
+    stranger_token = register_user("stranger@example.com", "stranger_user")
+    forbidden = client.get(
+        "/api/v1/creators/owner_user/telegram",
+        headers={"Authorization": f"Bearer {stranger_token}"},
+    )
+    assert forbidden.status_code == 403
+
+
+def test_creator_lead_inbox_only_returns_owned_leads():
+    owner_token = register_user("owner@example.com", "owner_user")
+    owner_headers = {"Authorization": f"Bearer {owner_token}"}
+    client.patch("/api/v1/creators/owner_user/publish", headers=owner_headers)
+    submitted = client.post(
+        "/api/v1/creators/owner_user/leads",
+        json={
+            "name": "Visitor",
+            "email": "visitor@example.com",
+            "message": "Please contact me about a project.",
+        },
+    )
+    assert submitted.status_code == 201
+    assert len(client.get("/api/v1/leads", headers=owner_headers).json()) == 1
+
+    stranger_token = register_user("stranger@example.com", "stranger_user")
+    stranger_inbox = client.get(
+        "/api/v1/leads",
+        headers={"Authorization": f"Bearer {stranger_token}"},
+    )
+    assert stranger_inbox.status_code == 200
+    assert stranger_inbox.json() == []
