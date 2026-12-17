@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -25,6 +26,13 @@ def override_get_db():
 
 app.dependency_overrides[get_db] = override_get_db
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def reset_database():
+    Base.metadata.drop_all(bind=test_engine)
+    Base.metadata.create_all(bind=test_engine)
+    yield
 
 
 def register_user(email="creator@example.com", username="creator_one"):
@@ -104,3 +112,20 @@ def test_login_rejects_wrong_password():
         json={"email": "creator@example.com", "password": "not-the-password"},
     )
     assert response.status_code == 401
+
+
+
+def test_creator_cannot_manage_another_creators_links():
+    owner_token = register_user("owner@example.com", "owner_user")
+    owner_headers = {"Authorization": f"Bearer {owner_token}"}
+    created = client.post(
+        "/api/v1/creators/owner_user/links",
+        json={"title": "Site", "url": "https://example.com", "position": 0},
+        headers=owner_headers,
+    )
+    link_id = created.json()["id"]
+
+    other_token = register_user("other@example.com", "other_user")
+    other_headers = {"Authorization": f"Bearer {other_token}"}
+    denied = client.delete(f"/api/v1/links/{link_id}", headers=other_headers)
+    assert denied.status_code == 403
