@@ -19,7 +19,7 @@ function App() {
           Bring your content, projects, and community together in one simple
           creator page. Built for the next generation of creators in Kazakhstan.
         </p>
-        <a className="cta" href="mailto:hello@linkqaz.kz">Get early access <span>↗</span></a>
+        <a className="cta" href="#features">Explore features <span>↗</span></a>
         <div className="preview" aria-label="Example creator page preview">
           <div className="preview-top"><span></span><span></span><span></span></div>
           <div className="avatar">Q</div>
