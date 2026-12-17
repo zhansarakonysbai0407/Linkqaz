@@ -220,3 +220,47 @@ def test_null_profile_fields_do_not_overwrite_existing_values():
     assert updated.status_code == 200
     assert updated.json()["display_name"] == before["display_name"]
     assert updated.json()["bio"] == before["bio"]
+
+
+
+def test_public_link_redirect_records_click_and_creator_can_view_analytics():
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+    created = client.post(
+        "/api/v1/creators/creator_one/links",
+        json={"title": "Portfolio", "url": "https://portfolio.example.com", "position": 0},
+        headers=headers,
+    )
+    assert created.status_code == 201
+    link_id = created.json()["id"]
+
+    first_click = client.get(f"/r/{link_id}", follow_redirects=False)
+    assert first_click.status_code == 307
+    assert first_click.headers["location"] == "https://portfolio.example.com"
+
+    second_click = client.get(f"/r/{link_id}", follow_redirects=False)
+    assert second_click.status_code == 307
+
+    analytics = client.get("/api/v1/analytics", headers=headers)
+    assert analytics.status_code == 200
+    assert analytics.json()["total_clicks"] == 2
+    assert analytics.json()["links"] == [
+        {"link_id": link_id, "title": "Portfolio", "clicks": 2}
+    ]
+
+
+def test_analytics_are_private_and_unknown_links_do_not_redirect():
+    token = register_user()
+    unauthorized = client.get("/api/v1/analytics")
+    assert unauthorized.status_code == 401
+
+    unknown = client.get("/r/99999", follow_redirects=False)
+    assert unknown.status_code == 404
+
+    other_token = register_user("other@example.com", "other_user")
+    own_analytics = client.get(
+        "/api/v1/analytics",
+        headers={"Authorization": f"Bearer {other_token}"},
+    )
+    assert own_analytics.status_code == 200
+    assert own_analytics.json() == {"total_clicks": 0, "links": []}
