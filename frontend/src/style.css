@@ -109,3 +109,6 @@ textarea::placeholder { color: #738197; }
 .analytics-total span { color: #9eabbc; font-size: 12px; }
 .analytics-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid #2d3a4f; color: #dce3ed; font-size: 12px; }
 .analytics-row strong { color: #b6f36b; font-variant-numeric: tabular-nums; }
+
+.order-button { width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid #52647d; background: transparent; color: #dce3ed; border-radius: 8px; font-size: 14px; }
+.order-button:disabled { opacity: .3; cursor: not-allowed; }
