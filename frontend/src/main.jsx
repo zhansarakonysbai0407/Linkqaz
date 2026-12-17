@@ -144,7 +144,7 @@ function DashboardApp() {
             <section className="panel">
               <h2>Your page</h2>
               <p className="muted">Your public username is <strong>@{creator.username}</strong>.</p>
-              {creator.is_published ? <a className="public-link" href={`${API}/api/v1/creators/${creator.username}`} target="_blank" rel="noreferrer">View public profile ↗</a> : <button className="cta" onClick={publishPage} disabled={busy}>Publish page ↗</button>}
+              {creator.is_published ? <a className="public-link" href={`/u/${creator.username}`} target="_blank" rel="noreferrer">View public profile ↗</a> : <button className="cta" onClick={publishPage} disabled={busy}>Publish page ↗</button>}
               <p className="fine-print">Public profile API: /api/v1/creators/{creator.username}</p>
             </section>
             <section className="panel">
@@ -208,5 +208,5 @@ function PublicProfilePage() {
   );
 }
 
-const isPublicProfile = /^\\/u\\/[^/]+\\/?$/.test(window.location.pathname);
+const isPublicProfile = /^\/u\/[^/]+\/?$/.test(window.location.pathname);
 createRoot(document.getElementById("root")).render(isPublicProfile ? <PublicProfilePage /> : <DashboardApp />);
