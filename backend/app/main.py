@@ -1,5 +1,6 @@
 import csv
 import io
+import json
 import os
 import re
 from contextlib import asynccontextmanager
@@ -150,6 +151,10 @@ class RegisterRequest(BaseModel):
         if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", normalized):
             raise ValueError("Enter a valid email address")
         return normalized
+
+
+class DeleteAccountRequest(BaseModel):
+    password: str = Field(min_length=8, max_length=128)
 
 
 class LoginRequest(BaseModel):
@@ -502,6 +507,83 @@ def login(payload: LoginRequest, db: Annotated[Session, Depends(get_db)]):
     ):
         raise HTTPException(status_code=401, detail="Incorrect email or password")
     return TokenResponse(access_token=create_access_token(creator.id))
+
+
+@app.get("/api/v1/account/export", tags=["privacy"])
+def export_creator_account(
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    """Download only the authenticated creator's profile, links, and submitted leads."""
+    owned_links = db.scalars(
+        select(CreatorLink).where(CreatorLink.creator_id == creator.id).order_by(
+            CreatorLink.position, CreatorLink.id
+        )
+    ).all()
+    owned_leads = db.scalars(
+        select(CreatorLead).where(CreatorLead.creator_id == creator.id).order_by(
+            CreatorLead.created_at, CreatorLead.id
+        )
+    ).all()
+    payload = {
+        "export_version": 1,
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "profile": {
+            "username": creator.username,
+            "email": creator.email,
+            "display_name": creator.display_name,
+            "bio": creator.bio,
+            "is_published": creator.is_published,
+        },
+        "links": [
+            {
+                "title": link.title,
+                "url": link.url,
+                "position": link.position,
+                "is_active": link.is_active,
+            }
+            for link in owned_links
+        ],
+        "leads": [
+            {
+                "name": lead.name,
+                "email": lead.email,
+                "message": lead.message,
+                "status": lead.status,
+                "internal_notes": lead.internal_notes,
+                "created_at": lead.created_at.isoformat() if lead.created_at else None,
+            }
+            for lead in owned_leads
+        ],
+    }
+    return Response(
+        content=json.dumps(payload, ensure_ascii=False, indent=2),
+        media_type="application/json",
+        headers={"Content-Disposition": 'attachment; filename="linkqaz-account-export.json"'},
+    )
+
+
+@app.delete("/api/v1/account", status_code=status.HTTP_204_NO_CONTENT, tags=["privacy"])
+def delete_creator_account(
+    payload: DeleteAccountRequest,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    """Permanently delete the account and its associated personal data."""
+    if not creator.password_hash or not password_hash.verify(payload.password, creator.password_hash):
+        raise HTTPException(status_code=400, detail="Password confirmation failed")
+
+    link_ids = db.scalars(
+        select(CreatorLink.id).where(CreatorLink.creator_id == creator.id)
+    ).all()
+    if link_ids:
+        db.query(LinkClick).filter(LinkClick.link_id.in_(link_ids)).delete(synchronize_session=False)
+    db.query(CreatorLead).filter(CreatorLead.creator_id == creator.id).delete(synchronize_session=False)
+    db.query(AIAuditEvent).filter(AIAuditEvent.creator_id == creator.id).delete(synchronize_session=False)
+    db.query(CreatorLink).filter(CreatorLink.creator_id == creator.id).delete(synchronize_session=False)
+    db.delete(creator)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @app.get("/api/v1/auth/me", response_model=CreatorRead)
