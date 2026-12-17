@@ -98,16 +98,16 @@ test("unknown creator pages show a useful unavailable state instead of a blank s
 
 
 test("published creators can generate and download a QR code for their canonical public URL", async ({ page }) => {
-  await page.route(/\\/api\\/v1\\/auth\\/me$/, route =>
+  await page.route("**/api/v1/auth/me", route =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(creator) }),
   );
-  await page.route(/\\/api\\/v1\\/analytics$/, route =>
+  await page.route("**/api/v1/analytics", route =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ total_clicks: 0, links: [] }) }),
   );
-  await page.route(/\\/api\\/v1\\/leads$/, route =>
+  await page.route("**/api/v1/leads", route =>
     route.fulfill({ status: 200, contentType: "application/json", body: "[]" }),
   );
-  await page.route(/\\/api\\/v1\\/creators\\/route_demo\\/telegram$/, route =>
+  await page.route("**/api/v1/creators/route_demo/telegram", route =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ chat_id: "" }) }),
   );
 
