@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 import jwt
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi.responses import RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
@@ -96,6 +97,7 @@ class LinkRead(BaseModel):
     url: str
     position: int
     is_active: bool
+    click_count: int
 
 
 class CreatorRead(BaseModel):
@@ -289,3 +291,16 @@ def delete_link(
         raise HTTPException(status_code=403, detail="You cannot delete another creator's link")
     db.delete(link)
     db.commit()
+
+
+
+@app.get("/api/v1/links/{link_id}/redirect", include_in_schema=True)
+def track_link_click(link_id: int, db: Annotated[Session, Depends(get_db)]):
+    """Count a public link visit and redirect the visitor to its destination."""
+    link = db.get(CreatorLink, link_id)
+    if not link or not link.is_active:
+        raise HTTPException(status_code=404, detail="Link not found")
+    link.click_count += 1
+    destination = link.url
+    db.commit()
+    return RedirectResponse(url=destination, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
