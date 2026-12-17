@@ -41,8 +41,20 @@ def test_account_export_contains_only_authenticated_creator_data():
     )
     assert owner_link.status_code == 201
     assert other_link.status_code == 201
+    click_response = client.get(f"/r/{owner_link.json()['id']}", follow_redirects=False)
+    assert click_response.status_code in (302, 307)
 
     with TestingSessionLocal() as db:
+        owner = db.scalar(select(Creator).where(Creator.username == "owner_privacy"))
+        owner.theme = "minimal"
+        owner.telegram_chat_id = "123456789"
+        db.add(AIAuditEvent(
+            creator_id=owner.id,
+            action_name="bio.generate",
+            prompt_version="v1",
+            status="succeeded",
+            confirmation_required=True,
+        ))
         db.add(CreatorLead(
             creator_id=1,
             name="Visitor",
@@ -57,7 +69,12 @@ def test_account_export_contains_only_authenticated_creator_data():
     assert "attachment" in response.headers["content-disposition"]
     exported = response.json()
     assert exported["profile"]["username"] == "owner_privacy"
+    assert exported["profile"]["theme"] == "minimal"
+    assert exported["profile"]["telegram_chat_id"] == "123456789"
     assert [item["title"] for item in exported["links"]] == ["Portfolio"]
+    assert exported["links"][0]["click_timestamps"]
+    assert exported["link_clicks_total"] == 1
+    assert [item["action_name"] for item in exported["ai_activity"]] == ["bio.generate"]
     assert [item["email"] for item in exported["leads"]] == ["visitor@example.com"]
     assert "password_hash" not in response.text
     assert "other_privacy" not in response.text
