@@ -229,3 +229,47 @@ curl -I http://localhost:3000/
 - JWT access tokens currently expire after 60 minutes; refresh-token and account-recovery flows are not implemented yet.
 - Google OAuth, analytics aggregation, and production deployment hardening remain planned work. Database schema changes are managed with Alembic; run `alembic upgrade head` from the `backend` directory before starting a production instance. Lead capture is stored in the database; Telegram delivery is optional and configured with `TELEGRAM_BOT_TOKEN`. Each creator can save their own Telegram chat ID in the dashboard; `TELEGRAM_CHAT_ID` remains an optional shared fallback destination. Telegram delivery failures do not discard submitted leads. AI bio generation requires `AI_API_KEY`; optional `AI_BASE_URL` and `AI_MODEL` configure an OpenAI-compatible provider. Keep provider credentials in the backend environment, never in frontend variables or source control.
 - Do not use the initial development configuration as a production service before security review and migration setup.
+
+## Architecture overview
+
+```mermaid
+flowchart LR
+  Visitor[Creator or visitor browser] --> Web[React + Vite app served by Nginx]
+  Web --> API[FastAPI REST API]
+  API --> DB[(PostgreSQL)]
+  API --> AI[Optional AI provider]
+  API --> TG[Optional Telegram Bot API]
+  Visitor -->|Tracked link| Redirect[FastAPI redirect endpoint]
+  Redirect --> DB
+```
+
+The diagram describes the current Compose MVP. It does not imply a public cloud deployment, Kubernetes cluster, or production observability stack.
+
+## Frontend tests
+
+From the frontend directory:
+
+```bash
+npm install
+npm run test:unit
+npm run build
+npm run test:e2e
+```
+
+- Component tests use Vitest, jsdom, and Testing Library.
+- Browser tests use Playwright and require the full Docker Compose stack at localhost ports 3000 and 8000.
+- The Playwright suite includes responsive checks at 360px and 390px and the end-to-end creator journey.
+
+## Project documentation
+
+- Product requirements: [docs/product/PRD.md](docs/product/PRD.md)
+- MVP acceptance criteria: [docs/product/MVP_ACCEPTANCE_CRITERIA.md](docs/product/MVP_ACCEPTANCE_CRITERIA.md)
+- Competitive teardown: [docs/product/COMPETITIVE_ANALYSIS.md](docs/product/COMPETITIVE_ANALYSIS.md)
+- QA test plan: [docs/qa/QA_TEST_PLAN.md](docs/qa/QA_TEST_PLAN.md)
+- PostgreSQL backup and restore runbook: [docs/infra/DATABASE_BACKUP_RESTORE.md](docs/infra/DATABASE_BACKUP_RESTORE.md)
+- Security review: [docs/security/AUTHORIZATION_REVIEW.md](docs/security/AUTHORIZATION_REVIEW.md)
+- Dependency audit notes: [docs/security/DEPENDENCY_AUDITS.md](docs/security/DEPENDENCY_AUDITS.md)
+
+## Current deployment status
+
+The repository currently provides a Docker Compose-based development and CI environment. A public production URL, registered .kz domain, TLS certificate, managed database, Kubernetes deployment, off-site encrypted backups, and production monitoring have not been provisioned or verified in this repository. Do not treat a passing CI run as evidence that these production requirements are complete.
