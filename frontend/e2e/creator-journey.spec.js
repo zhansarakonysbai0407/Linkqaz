@@ -48,6 +48,13 @@ test("creator can register, sign in, publish a page, track a click, and receive 
   await expect(destinationPage).toHaveURL("https://example.com/portfolio");
   await destinationPage.close();
 
+  const accessToken = await page.evaluate(() => localStorage.getItem("linkqaz_token"));
+  const analyticsResponse = await page.request.get("http://localhost:8000/api/v1/analytics", {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  expect(analyticsResponse.ok()).toBeTruthy();
+  expect((await analyticsResponse.json()).total_clicks).toBe(1);
+
   // Submit a visitor request and verify that it appears in the creator inbox.
   await page.getByLabel("Your name").fill("Aigerim");
   await page.getByLabel("Email address").fill("aigerim@example.com");
