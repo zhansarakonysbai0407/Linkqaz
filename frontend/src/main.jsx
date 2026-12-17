@@ -27,7 +27,6 @@ async function api(path, options = {}, token = "") {
 
 export function PublicProfile({ username }) {
   const [creator, setCreator] = useState(null);
-  const [qrCodeUrl, setQrCodeUrl] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [leadForm, setLeadForm] = useState({ name: "", email: "", message: "", website: "" });
@@ -129,6 +128,7 @@ export function DashboardApp() {
   const [leadFromDate, setLeadFromDate] = useState("");
   const [leadToDate, setLeadToDate] = useState("");
   const [telegramChatId, setTelegramChatId] = useState("");
+  const [qrCodeUrl, setQrCodeUrl] = useState("");
   const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
   const [deleteUsernameConfirmation, setDeleteUsernameConfirmation] = useState("");
