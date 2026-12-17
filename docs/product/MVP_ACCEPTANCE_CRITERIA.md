@@ -23,6 +23,7 @@ A creator can create an account, publish a public profile, manage destination li
 | AC-13 | Responsive experience | Core dashboard and public profile states fit tested 360px and 390px viewports without horizontal overflow. | Playwright mobile layout suite |
 | AC-14 | Operational health | The process health endpoint and database readiness endpoint report their distinct states. | Docker Compose CI smoke test |
 | AC-15 | Data recovery | A PostgreSQL custom-format backup can be validated and restored into an isolated target database. | Docker Compose backup/restore CI drill |
+| AC-16 | QR code | A published creator can generate and download a QR code that encodes the exact public profile URL. | Playwright browser test and manual scan |
 
 ## Non-functional acceptance criteria
 
