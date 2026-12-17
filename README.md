@@ -111,6 +111,18 @@ Expected response:
 
 This endpoint confirms that the FastAPI process is responding. It does not verify database readiness or the availability of optional external services.
 
+## Database migrations
+
+Run migration commands from the `backend` directory:
+
+```bash
+alembic current
+alembic history
+alembic upgrade head
+```
+
+To roll back one revision, use `alembic downgrade -1`. Review the target revision before downgrading: the initial `0001_initial` downgrade removes the LinkQaz tables and their stored data. Back up the database before any production migration or downgrade. Existing databases with the current tables can be upgraded by the initial migration without recreating those tables or deleting their rows.
+
 The database readiness endpoint executes a lightweight query and returns HTTP 503 if the database cannot respond:
 
 ```bash
