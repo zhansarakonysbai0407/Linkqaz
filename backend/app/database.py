@@ -1,5 +1,6 @@
 import os
 from collections.abc import Generator
+from datetime import datetime, timezone
 
 from sqlalchemy import Boolean, ForeignKey, Integer, String, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
@@ -28,6 +29,9 @@ class Creator(Base):
     links: Mapped[list["CreatorLink"]] = relationship(
         back_populates="creator", cascade="all, delete-orphan"
     )
+    leads: Mapped[list["CreatorLead"]] = relationship(
+        back_populates="creator", cascade="all, delete-orphan"
+    )
 
 
 class CreatorLink(Base):
@@ -49,3 +53,15 @@ def get_db() -> Generator:
         yield db
     finally:
         db.close()
+
+
+class CreatorLead(Base):
+    __tablename__ = "creator_leads"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    creator_id: Mapped[int] = mapped_column(ForeignKey("creators.id", ondelete="CASCADE"), index=True)
+    visitor_name: Mapped[str] = mapped_column(String(100))
+    visitor_email: Mapped[str] = mapped_column(String(255))
+    message: Mapped[str] = mapped_column(String(2000))
+    created_at: Mapped[str] = mapped_column(String(40), default=lambda: datetime.now(timezone.utc).isoformat())
+    creator: Mapped[Creator] = relationship(back_populates="leads")
