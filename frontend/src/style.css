@@ -56,6 +56,9 @@ textarea:focus { border-color: #b6f36b; box-shadow: 0 0 0 3px #b6f36b22; }
 .managed-link div { display: grid; gap: 6px; min-width: 0; }
 .managed-link strong { font-size: 13px; }
 .managed-link a { color: #9eabbc; font-size: 11px; overflow-wrap: anywhere; }
+.link-actions { display: flex; align-items: center; gap: 6px; }
+.move-button { width: 30px; height: 30px; border: 1px solid #45546b; background: transparent; color: #dce3ed; border-radius: 8px; font-size: 15px; }
+.move-button:disabled { opacity: .35; cursor: not-allowed; }
 .remove-button { border: 1px solid #754b4b; background: transparent; color: #f1a4a4; border-radius: 8px; padding: 8px 11px; font-size: 11px; }
 .feedback { padding: 12px 15px; border-radius: 10px; font-size: 13px; margin: 12px 0; }
 .feedback.error { color: #ffb5b5; background: #492b34; }
