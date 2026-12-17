@@ -6,6 +6,8 @@ Use this checklist after starting LinkQaz locally or deploying a release candida
 
 ## 1. Before testing
 
+- [ ] In GitHub Actions, confirm checks are attached to the exact pull-request head commit; a successful run on another commit is not evidence for this candidate.
+
 - [ ] Confirm the exact branch and commit being tested.
 - [ ] Confirm Docker Desktop / Docker Engine is running.
 - [ ] For a shared environment, use non-example secrets and a dedicated test database.
