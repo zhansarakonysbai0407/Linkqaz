@@ -64,10 +64,7 @@ function PublicProfile({ username }) {
   );
 }
 
-function App() {
-  const publicMatch = window.location.pathname.match(/^\/u\/([a-zA-Z0-9_]{3,40})\/?$/);
-  if (publicMatch) return <PublicProfile username={publicMatch[1]} />;
-
+function DashboardApp() {
   const [token, setToken] = useState(() => localStorage.getItem("linkqaz_token") || "");
   const [creator, setCreator] = useState(null);
   const [mode, setMode] = useState("register");
@@ -219,6 +216,11 @@ function App() {
       <footer>© {new Date().getFullYear()} LinkQaz · Made in Kazakhstan</footer>
     </main>
   );
+}
+
+function App() {
+  const publicMatch = window.location.pathname.match(/^\/u\/([a-zA-Z0-9_]{3,40})\/?$/);
+  return publicMatch ? <PublicProfile username={publicMatch[1]} /> : <DashboardApp />;
 }
 
 createRoot(document.getElementById("root")).render(<App />);
