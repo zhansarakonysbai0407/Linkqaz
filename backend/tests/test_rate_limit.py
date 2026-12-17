@@ -103,3 +103,8 @@ def test_rate_limit_policy_rejects_non_positive_or_invalid_configuration(monkeyp
     monkeypatch.setenv("RATE_LIMIT_REGISTER_PER_MINUTE", "many")
     with pytest.raises(RuntimeError, match="RATE_LIMIT_REGISTER_PER_MINUTE"):
         rate_limit_policy("POST", "/api/v1/auth/register")
+
+
+def test_email_action_requests_share_a_bounded_rate_limit():
+    assert rate_limit_policy("POST", "/api/v1/auth/password-reset/request") == ("account-email-actions", 5, 60)
+    assert rate_limit_policy("POST", "/api/v1/auth/verify-email/request") == ("account-email-actions", 5, 60)
