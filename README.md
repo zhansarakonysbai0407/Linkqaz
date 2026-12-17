@@ -105,6 +105,14 @@ Expected response:
 
 This endpoint confirms that the FastAPI process is responding. It does not verify database readiness or the availability of optional external services.
 
+The database readiness endpoint executes a lightweight query and returns HTTP 503 if the database cannot respond:
+
+```bash
+curl -i http://localhost:8000/ready
+```
+
+Use `/health` for process liveness and `/ready` for database readiness.
+
 ## Common authentication errors
 
 Protected endpoints require an access token in the `Authorization: Bearer <access_token>` header.
