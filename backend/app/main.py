@@ -6,6 +6,7 @@ from typing import Annotated
 from urllib.parse import urlparse
 
 import jwt
+from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -16,9 +17,10 @@ from sqlalchemy.orm import Session, selectinload
 
 from .database import Base, Creator, CreatorLink, engine, get_db
 
+load_dotenv()
 JWT_SECRET = os.getenv("JWT_SECRET")
-if not JWT_SECRET and os.getenv("APP_ENV") == "production":
-    raise RuntimeError("JWT_SECRET must be configured in production")
+if os.getenv("APP_ENV") == "production" and (not JWT_SECRET or JWT_SECRET.startswith("replace-with-")):
+    raise RuntimeError("A strong JWT_SECRET must be configured in production")
 JWT_SECRET = JWT_SECRET or "local-development-secret-change-before-deploy"
 JWT_ALGORITHM = "HS256"
 ACCESS_TOKEN_MINUTES = 60
