@@ -64,7 +64,10 @@ jobs:
       - name: Start the full stack and apply migrations
         run: docker compose up -d
       - name: Verify database readiness through the API
-        run: curl --fail --retry 20 --retry-connrefused --retry-delay 3 http://localhost:8000/ready
+        run: |
+          docker compose ps -a
+          docker compose logs backend
+          curl --fail --retry 20 --retry-all-errors --retry-delay 3 http://localhost:8000/ready
       - name: Stop the full stack
         if: always()
         run: docker compose down -v
