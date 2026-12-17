@@ -344,3 +344,12 @@ and are single-use. Account email action requests are rate-limited.
 The frontend includes verification and password-reset pages. A real SMTP provider
 and sender-domain authentication (SPF/DKIM/DMARC) must be configured before
 enabling mandatory verification in a deployed environment.
+
+
+### Social preview metadata
+
+Creators can configure a social preview title, description, and optional HTTPS image
+in their dashboard. The public page returns server-rendered Open Graph and Twitter
+Card metadata to known social crawlers while normal browsers continue to load the
+React application at the same `/u/{username}` URL. Set `PUBLIC_BASE_URL` to the
+canonical public origin when deploying.
