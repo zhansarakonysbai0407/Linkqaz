@@ -11,7 +11,7 @@ LinkQaz helps creators build a public mini-site, manage links, understand clicks
 - Public creator page API: `GET /api/v1/creators/{username}`
 - Public link redirect and click tracking: `GET /r/{link_id}`
 - Private creator analytics: `GET /api/v1/analytics`
-- AI bio generation (provider integration planned)
+- AI bio generation through an authenticated OpenAI-compatible API endpoint
 - Click tracking, lead capture, and Telegram notifications (planned)
 
 ## Architecture
@@ -37,7 +37,7 @@ uvicorn app.main:app --reload
 
 The API is available at http://localhost:8000 and Swagger UI at http://localhost:8000/docs.
 
-Set a random `JWT_SECRET` of at least 32 characters in `.env` before sharing the service. The fallback secret is for local development only. Set `APP_ENV=production` to make the API refuse startup when `JWT_SECRET` is missing, shorter than 32 characters, or still uses the example placeholder.
+Set a random `JWT_SECRET` of at least 32 characters in `.env` before sharing the service. For AI bio generation, configure `AI_API_KEY` in the backend environment; `AI_BASE_URL` and `AI_MODEL` are optional. The fallback secret is for local development only. Set `APP_ENV=production` to make the API refuse startup when `JWT_SECRET` is missing, shorter than 32 characters, or still uses the example placeholder.
 
 ### Frontend
 
@@ -164,5 +164,5 @@ Only include trusted frontend origins in `CORS_ORIGINS`. Do not include URL path
 - Protected creator and link mutations require a valid JWT and verify resource ownership.
 - Configure a unique, strong `JWT_SECRET`, HTTPS, production CORS origins, database backups, and secret storage before deployment.
 - JWT access tokens currently expire after 60 minutes; refresh-token and account-recovery flows are not implemented yet.
-- Google OAuth, AI provider integration, analytics aggregation, lead capture, Telegram notifications, database migrations, and production deployment remain planned work.
+- Google OAuth, analytics aggregation, lead capture, Telegram notifications, database migrations, and production deployment remain planned work. AI bio generation requires `AI_API_KEY`; optional `AI_BASE_URL` and `AI_MODEL` configure an OpenAI-compatible provider. Keep provider credentials in the backend environment, never in frontend variables or source control.
 - Do not use the initial development configuration as a production service before security review and migration setup.
