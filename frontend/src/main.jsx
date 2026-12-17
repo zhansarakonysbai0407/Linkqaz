@@ -556,13 +556,14 @@ export function DashboardApp() {
             <p className="intro">Create your page, collect your links, and bring your community together. Made for creators in Kazakhstan.</p>
             <div className="mini-points"><span>✦ A page that is yours</span><span>✦ Your links in one place</span><span>✦ Insights as you grow</span></div>
           </div>
-          <form className="auth-card" onSubmit={submitAuth}>
+          <div className="auth-card">
             <div className="tabs">
               <button type="button" className={mode === "register" ? "tab active" : "tab"} onClick={() => setMode("register")}>Create account</button>
               <button type="button" className={mode === "login" ? "tab active" : "tab"} onClick={() => setMode("login")}>Sign in</button>
             </div>
             <h2>{mode === "register" ? "Join LinkQaz" : "Welcome back"}</h2>
             <p className="muted">{mode === "register" ? "Set up your creator profile in a minute." : "Sign in to manage your creator page."}</p>
+            <form onSubmit={submitAuth}>
             {mode === "register" && <>
               <label>Display name<input name="display_name" value={auth.display_name} onChange={updateAuth} placeholder="Your name" minLength="1" maxLength="100" required /></label>
               <label>Username<input name="username" value={auth.username} onChange={updateAuth} placeholder="yourname" pattern="[A-Za-z0-9_]{3,40}" required /></label>
@@ -570,6 +571,7 @@ export function DashboardApp() {
             <label>Email<input name="email" type="email" value={auth.email} onChange={updateAuth} placeholder="you@example.com" required /></label>
             <label>Password<input name="password" type="password" value={auth.password} onChange={updateAuth} placeholder="At least 8 characters" minLength="8" required /></label>
             <button className="cta full" disabled={busy}>{busy ? "Please wait..." : mode === "register" ? "Create my page ↗" : "Sign in ↗"}</button>
+            </form>
             {mode === "login" && <button type="button" className="text-action" onClick={() => { setForgotPassword(value => !value); setResetRequestEmail(auth.email); setError(""); }}>{forgotPassword ? "Back to sign in" : "Forgot password?"}</button>}
             {mode === "login" && <button type="button" className="text-action" onClick={() => { setResendVerification(value => !value); setResetRequestEmail(auth.email); setError(""); }}>Resend verification email</button>}
             {resendVerification && (
@@ -585,7 +587,7 @@ export function DashboardApp() {
               </form>
             )}
             <p className="fine-print">By continuing, you agree to use LinkQaz responsibly. Keep your password private.</p>
-          </form>
+          </div>
         </section>
       ) : (
         <section className="dashboard">
