@@ -9,7 +9,7 @@
 html { scroll-behavior: smooth; }
 body { margin: 0; min-width: 320px; }
 a { color: inherit; text-decoration: none; }
-button, input { font: inherit; }
+button, input, textarea { font: inherit; }
 button { cursor: pointer; }
 button:disabled { opacity: .6; cursor: wait; }
 .page { max-width: 1120px; margin: 0 auto; padding: 28px 28px 22px; min-height: 100vh; }
@@ -33,7 +33,9 @@ h1 span { color: #b6f36b; }
 label { display: grid; gap: 8px; color: #dce3ed; font-size: 12px; font-weight: 700; margin-top: 18px; }
 input { width: 100%; border: 1px solid #3a4960; border-radius: 10px; padding: 13px 14px; background: #101827; color: #f7f8fb; outline: none; font-size: 14px; }
 input:focus { border-color: #b6f36b; box-shadow: 0 0 0 3px #b6f36b22; }
-input::placeholder { color: #738197; }
+input::placeholder, textarea::placeholder { color: #738197; }
+textarea { width: 100%; resize: vertical; border: 1px solid #3a4960; border-radius: 10px; padding: 13px 14px; background: #101827; color: #f7f8fb; outline: none; font-size: 14px; line-height: 1.5; }
+textarea:focus { border-color: #b6f36b; box-shadow: 0 0 0 3px #b6f36b22; }
 .cta { display: inline-flex; align-items: center; justify-content: center; gap: 16px; background: #b6f36b; color: #101827; border: 0; border-radius: 999px; padding: 14px 20px; margin-top: 20px; font-weight: 800; font-size: 13px; }
 .cta:hover { background: #c8ff87; }
 .cta.full { width: 100%; }
