@@ -4,15 +4,15 @@ services:
     container_name: linkqaz-db
     restart: unless-stopped
     environment:
-      POSTGRES_DB: linkqaz
-      POSTGRES_USER: linkqaz
-      POSTGRES_PASSWORD: linkqaz_dev
+      POSTGRES_DB: ${POSTGRES_DB:-linkqaz}
+      POSTGRES_USER: ${POSTGRES_USER:-linkqaz}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-linkqaz_local_dev}
     ports:
       - "5432:5432"
     volumes:
       - linkqaz_postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U linkqaz -d linkqaz"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-linkqaz} -d ${POSTGRES_DB:-linkqaz}"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -23,15 +23,21 @@ services:
     container_name: linkqaz-backend
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql+psycopg://linkqaz:linkqaz_dev@db:5432/linkqaz
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-linkqaz}:${POSTGRES_PASSWORD:-linkqaz_local_dev}@db:5432/${POSTGRES_DB:-linkqaz}
       JWT_SECRET: ${JWT_SECRET:-local-development-secret-change-before-deploy}
       APP_ENV: development
-      CORS_ORIGINS: http://localhost:5173
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
     ports:
       - "8000:8000"
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
 
   frontend:
     build:
@@ -39,11 +45,12 @@ services:
     container_name: linkqaz-frontend
     restart: unless-stopped
     environment:
-      VITE_API_URL: http://localhost:8000
+      VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
     ports:
       - "5173:5173"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
 volumes:
   linkqaz_postgres_data:
