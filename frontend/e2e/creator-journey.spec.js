@@ -77,6 +77,11 @@ test("creator can register, sign in, publish a page, track a click, and receive 
   await page.getByLabel("Filter leads by status").selectOption("all");
   await expect(page.getByLabel("Private note for Aigerim")).toHaveValue("Follow up next Tuesday about campaign scope.");
 
+  await page.getByLabel("Leads from date").fill("2099-01-01");
+  await expect(page.getByText("No requests match these filters.")).toBeVisible();
+  await page.getByLabel("Leads from date").fill("");
+  await expect(page.getByLabel("Private note for Aigerim")).toBeVisible();
+
   await page.getByLabel("Status for request from Aigerim").selectOption("contacted");
   await expect(page.getByText("Lead status updated.")).toBeVisible();
 });
