@@ -14,6 +14,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
 from .database import Base, Creator, CreatorLink, LinkClick, engine, get_db
@@ -81,13 +82,22 @@ class LinkCreate(BaseModel):
     url: str = Field(min_length=8, max_length=2048)
     position: int = Field(default=0, ge=0)
 
+    @field_validator("title")
+    @classmethod
+    def normalize_title(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Link title cannot be blank")
+        return normalized
+
     @field_validator("url")
     @classmethod
     def validate_http_url(cls, value: str) -> str:
-        parsed = urlparse(value)
+        normalized = value.strip()
+        parsed = urlparse(normalized)
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
             raise ValueError("URL must be an absolute http or https URL")
-        return value
+        return normalized
 
 
 class CreatorProfileUpdate(BaseModel):
@@ -189,6 +199,18 @@ def require_owner(creator: Creator, username: str) -> None:
 @app.get("/health", tags=["operations"])
 def health() -> dict[str, str]:
     return {"status": "ok", "service": "linkqaz-api"}
+
+@app.get("/ready", tags=["operations"])
+def readiness(db: Annotated[Session, Depends(get_db)]) -> dict[str, str]:
+    """Report readiness only when the configured database can answer a query."""
+    try:
+        db.execute(select(1))
+    except SQLAlchemyError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database is not ready",
+        )
+    return {"status": "ready", "service": "linkqaz-api"}
 
 
 @app.post("/api/v1/auth/register", response_model=TokenResponse, status_code=201)
