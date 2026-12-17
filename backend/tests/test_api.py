@@ -1,11 +1,13 @@
 import pytest
+import jwt
+from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.database import Base, get_db
-from app.main import app, resolve_jwt_secret
+from app.main import JWT_ALGORITHM, JWT_SECRET, app, resolve_jwt_secret
 
 test_engine = create_engine(
     "sqlite://",
@@ -654,3 +656,18 @@ def test_public_creator_response_contract_does_not_expose_private_fields():
     assert {"username", "display_name", "bio", "is_published", "links"} <= set(properties)
     assert "email" not in properties
     assert "password_hash" not in properties
+
+
+def test_expired_and_malformed_bearer_tokens_are_rejected():
+    register_user()
+    expired = jwt.encode(
+        {"sub": "1", "exp": datetime.now(timezone.utc) - timedelta(seconds=1)},
+        JWT_SECRET,
+        algorithm=JWT_ALGORITHM,
+    )
+    for token in (expired, "not-a-valid-jwt"):
+        response = client.get(
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert response.status_code == 401
