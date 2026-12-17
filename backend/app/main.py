@@ -20,8 +20,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session, selectinload
 
-from .database import Base, Creator, CreatorLink, CreatorLead, engine, get_db
+from .database import Base, Creator, CreatorLink, CreatorLead, CreatorTelegramSettings, engine, get_db
 from .ai_bio import BioProviderError, BioProviderNotConfigured, generate_bio
+from .telegram import TelegramDeliveryError, TelegramNotConfigured, send_telegram_notification
 
 load_dotenv()
 JWT_SECRET = os.getenv("JWT_SECRET")
@@ -165,6 +166,21 @@ class LeadRead(BaseModel):
     visitor_email: str
     message: str
     created_at: str
+
+class TelegramSettingsUpdate(BaseModel):
+    chat_id: str = Field(min_length=5, max_length=64)
+
+    @field_validator("chat_id")
+    @classmethod
+    def validate_chat_id(cls, value: str) -> str:
+        normalized = value.strip()
+        if not re.fullmatch(r"(?:-?\\d{5,20}|@[A-Za-z0-9_]{5,32})", normalized):
+            raise ValueError("Enter a numeric Telegram chat ID or @channel username")
+        return normalized
+
+
+class TelegramSettingsRead(BaseModel):
+    configured: bool
 class BioSuggestionRequest(BaseModel):
     description: str = Field(min_length=20, max_length=1000)
 
@@ -371,6 +387,61 @@ def get_creator(username: str, db: Annotated[Session, Depends(get_db)]):
     return creator_to_response(creator)
 
 
+@app.get(
+    "/api/v1/creators/{username}/telegram",
+    response_model=TelegramSettingsRead,
+)
+def get_telegram_settings(
+    username: str,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    require_owner(creator, username)
+    configured = db.scalar(
+        select(CreatorTelegramSettings.id).where(CreatorTelegramSettings.creator_id == creator.id)
+    ) is not None
+    return TelegramSettingsRead(configured=configured)
+
+
+@app.put(
+    "/api/v1/creators/{username}/telegram",
+    response_model=TelegramSettingsRead,
+)
+def update_telegram_settings(
+    username: str,
+    payload: TelegramSettingsUpdate,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    require_owner(creator, username)
+    settings = db.scalar(
+        select(CreatorTelegramSettings).where(CreatorTelegramSettings.creator_id == creator.id)
+    )
+    if settings:
+        settings.chat_id = payload.chat_id
+    else:
+        db.add(CreatorTelegramSettings(creator_id=creator.id, chat_id=payload.chat_id))
+    db.commit()
+    return TelegramSettingsRead(configured=True)
+
+
+@app.delete(
+    "/api/v1/creators/{username}/telegram",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_telegram_settings(
+    username: str,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    require_owner(creator, username)
+    settings = db.scalar(
+        select(CreatorTelegramSettings).where(CreatorTelegramSettings.creator_id == creator.id)
+    )
+    if settings:
+        db.delete(settings)
+        db.commit()
+
 @app.post(
     "/api/v1/creators/{username}/leads",
     response_model=LeadRead,
@@ -399,6 +470,20 @@ def submit_creator_lead(
     db.add(lead)
     db.commit()
     db.refresh(lead)
+    telegram_settings = db.scalar(
+        select(CreatorTelegramSettings).where(CreatorTelegramSettings.creator_id == creator.id)
+    )
+    if telegram_settings:
+        try:
+            send_telegram_notification(
+                telegram_settings.chat_id,
+                lead.visitor_name,
+                lead.visitor_email,
+                lead.message,
+            )
+        except (TelegramNotConfigured, TelegramDeliveryError):
+            # The lead is already committed; notification failure must not discard it.
+            pass
     return lead
 
 
