@@ -113,6 +113,21 @@ Expected response:
 
 This endpoint confirms that the FastAPI process is responding. It does not verify database readiness or the availability of optional external services.
 
+## Container health and startup order
+
+Docker Compose checks PostgreSQL with `pg_isready` and checks the API with `GET /ready`. The API readiness check verifies database connectivity; it does not depend on optional AI or Telegram providers. The frontend waits until the API reports healthy before starting.
+
+Inspect service health with:
+
+```bash
+docker compose ps
+docker compose logs backend
+curl -i http://localhost:8000/health
+curl -i http://localhost:8000/ready
+```
+
+`/health` is the process liveness endpoint. `/ready` is the dependency readiness endpoint and returns HTTP 503 when the database is unavailable.
+
 ## Database migrations
 
 Run migration commands from the `backend` directory:
