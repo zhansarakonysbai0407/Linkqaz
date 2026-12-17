@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from sqlalchemy import select
 
@@ -109,7 +111,7 @@ def test_account_deletion_requires_password_confirmation_and_removes_owned_data(
             creator_id=creator.id,
             token_hash="a" * 64,
             purpose="password_reset",
-            expires_at=creator.created_at + __import__("datetime").timedelta(days=1),
+            expires_at=datetime.now(timezone.utc) + timedelta(days=1),
         ))
         db.add(AIAuditEvent(
             creator_id=creator.id,
