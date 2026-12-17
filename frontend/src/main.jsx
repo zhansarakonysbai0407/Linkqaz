@@ -119,6 +119,7 @@ export function DashboardApp() {
   const [notice, setNotice] = useState("");
   const [auth, setAuth] = useState({ email: "", password: "", username: "", display_name: "" });
   const [link, setLink] = useState({ title: "", url: "", category: "" });
+  const [renameCategory, setRenameCategory] = useState({ old_category: "", new_category: "" });
   const [profile, setProfile] = useState({ display_name: "", bio: "" });
   const [aiBrief, setAiBrief] = useState("");
   const [aiLanguage, setAiLanguage] = useState("English");
