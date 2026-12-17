@@ -184,6 +184,18 @@ Copy `backend/.env.example` to `backend/.env` for local development. Configure t
 
 Only include trusted frontend origins in `CORS_ORIGINS`. Do not include URL paths or trailing slashes in origin values.
 
+## Frontend security headers
+
+The Nginx frontend sends a Content Security Policy plus `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `Permissions-Policy` headers on both the application shell and static assets. The policy disables plugins and framing, restricts scripts to the same origin, and permits the local Docker API at `http://localhost:8000`.
+
+If `VITE_API_URL` points to a separate hosted API origin, add that exact origin to `connect-src` in `frontend/nginx.conf` before deployment. Do not use a broad wildcard. The current policy is a baseline for same-origin production routing and local Compose development, not proof that a public domain is deployed.
+
+The Docker Compose CI smoke test checks that the frontend returns the expected security headers:
+
+```bash
+curl -I http://localhost:3000/
+```
+
 ## Security and deployment notes
 
 - Passwords are hashed with Argon2; plaintext passwords are never stored.
