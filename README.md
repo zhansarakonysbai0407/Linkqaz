@@ -65,6 +65,7 @@ Set `DATABASE_URL=postgresql+psycopg://linkqaz:linkqaz_dev@localhost:5432/linkqa
 | POST | `/api/v1/auth/login` | Sign in and receive token |
 | GET | `/api/v1/auth/me` | Get the authenticated creator |
 | POST | `/api/v1/creators/{username}/links` | Add a link (owner only) |
+| PATCH | `/api/v1/creators/{username}` | Update display name and bio (owner only) |
 | PATCH | `/api/v1/creators/{username}/publish` | Publish creator page (owner only) |
 | GET | `/api/v1/creators/{username}` | Read a published public page |
 | PATCH | `/api/v1/links/{link_id}` | Update own link |
@@ -88,5 +89,6 @@ GitHub Actions runs the backend test suite on pushes and pull requests that chan
 - Protected creator and link mutations require a valid JWT and verify resource ownership.
 - Configure a unique, strong `JWT_SECRET`, HTTPS, production CORS origins, database backups, and secret storage before deployment.
 - JWT access tokens currently expire after 60 minutes; refresh-token and account-recovery flows are not implemented yet.
+- Creator profile updates are available to the authenticated owner through `PATCH /api/v1/creators/{username}`; display names are limited to 100 characters and bios to 500 characters.
 - Google OAuth, AI provider integration, analytics aggregation, lead capture, Telegram notifications, database migrations, and production deployment remain planned work.
 - Do not use the initial development configuration as a production service before security review and migration setup.
