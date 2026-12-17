@@ -12,7 +12,7 @@ LinkQaz helps creators build a public mini-site, manage links, understand clicks
 - Public link redirect and click tracking: `GET /r/{link_id}`
 - Private creator analytics: `GET /api/v1/analytics`
 - AI bio generation through an authenticated OpenAI-compatible API endpoint
-- Click tracking, lead capture, and Telegram notifications (planned)
+- Public collaboration/contact form with owner-only lead inbox and status tracking\n- Optional Telegram bot notifications for new leads
 
 ## Architecture
 
@@ -83,7 +83,7 @@ Published creator pages are available in the React app at `/u/{username}`. The p
 | PATCH | `/api/v1/creators/{username}/publish` | Publish creator page (owner only) |
 | GET | `/api/v1/creators/{username}` | Read a published public page |
 | GET | `/r/{link_id}` | Track a click and redirect to the destination |
-| GET | `/api/v1/analytics` | Read the authenticated creator's click summary |
+| GET | `/api/v1/analytics` | Read the authenticated creator's click summary |\n| POST | `/api/v1/creators/{username}/leads` | Submit a public collaboration request |\n| GET | `/api/v1/leads` | List the authenticated creator's leads |\n| PATCH | `/api/v1/leads/{lead_id}` | Update a lead status (`new`, `contacted`, `closed`) |
 | PATCH | `/api/v1/links/{link_id}` | Update own link |
 | DELETE | `/api/v1/links/{link_id}` | Delete own link |
 
@@ -164,5 +164,5 @@ Only include trusted frontend origins in `CORS_ORIGINS`. Do not include URL path
 - Protected creator and link mutations require a valid JWT and verify resource ownership.
 - Configure a unique, strong `JWT_SECRET`, HTTPS, production CORS origins, database backups, and secret storage before deployment.
 - JWT access tokens currently expire after 60 minutes; refresh-token and account-recovery flows are not implemented yet.
-- Google OAuth, analytics aggregation, lead capture, Telegram notifications, database migrations, and production deployment remain planned work. AI bio generation requires `AI_API_KEY`; optional `AI_BASE_URL` and `AI_MODEL` configure an OpenAI-compatible provider. Keep provider credentials in the backend environment, never in frontend variables or source control.
+- Google OAuth, analytics aggregation, database migrations, and production deployment remain planned work. Lead capture is stored in the database; Telegram delivery is optional and configured with `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Telegram delivery failures do not discard submitted leads. AI bio generation requires `AI_API_KEY`; optional `AI_BASE_URL` and `AI_MODEL` configure an OpenAI-compatible provider. Keep provider credentials in the backend environment, never in frontend variables or source control.
 - Do not use the initial development configuration as a production service before security review and migration setup.
