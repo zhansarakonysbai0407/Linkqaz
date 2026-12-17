@@ -328,3 +328,19 @@ The dashboard labels scheduled, active, expired, and inactive links. Public crea
 pages hide links before their publication time and at or after expiration; tracked
 redirects reject links outside their availability window. Existing links remain
 available without schedule dates.
+
+
+### Email verification and password recovery
+
+Configure SMTP in the backend environment using `SMTP_HOST`, `SMTP_PORT`,
+`SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, and `SMTP_USE_TLS`. Set
+`FRONTEND_BASE_URL` to the public frontend origin. Email verification is opt-in
+through `EMAIL_VERIFICATION_REQUIRED=true`; when enabled, registration fails
+closed if SMTP is not configured and unverified users cannot sign in. Verification
+tokens expire after 24 hours. Password reset uses a generic response to avoid
+account enumeration; reset tokens expire after 30 minutes, are stored as hashes,
+and are single-use. Account email action requests are rate-limited.
+
+The frontend includes verification and password-reset pages. A real SMTP provider
+and sender-domain authentication (SPF/DKIM/DMARC) must be configured before
+enabling mandatory verification in a deployed environment.
