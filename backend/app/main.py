@@ -10,8 +10,8 @@ from urllib.parse import urlparse
 import jwt
 import httpx
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, Query, status
-from fastapi.responses import RedirectResponse, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session, selectinload
 from .database import AIAuditEvent, Base, Creator, CreatorLead, CreatorLink, LinkClick, engine, get_db
 from .ai_prompts import BIO_PROMPT_VERSION, BIO_SYSTEM_PROMPT, build_bio_user_prompt, normalize_bio_output
 from .ai_tools import ToolAuthorizationError, authorize_ai_tool
+from .rate_limit import InMemoryRateLimitStore, consume_redis, rate_limit_policy
 
 load_dotenv()
 
@@ -53,9 +54,32 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    if (os.getenv("APP_ENV", "development").strip().lower() != "production"):
+    app_env = os.getenv("APP_ENV", "development").strip().lower()
+    redis_url = os.getenv("REDIS_URL")
+    if app_env == "production" and not redis_url:
+        raise RuntimeError("REDIS_URL must be configured in production for shared API rate limiting")
+
+    app.state.rate_limit_store = InMemoryRateLimitStore()
+    app.state.redis = None
+    if redis_url:
+        from redis.asyncio import Redis
+        redis_client = Redis.from_url(redis_url, decode_responses=True)
+        try:
+            await redis_client.ping()
+        except Exception:
+            await redis_client.aclose()
+            if app_env == "production":
+                raise RuntimeError("Redis is required for production API rate limiting")
+        else:
+            app.state.redis = redis_client
+
+    if app_env != "production":
         Base.metadata.create_all(bind=engine)
-    yield
+    try:
+        yield
+    finally:
+        if app.state.redis is not None:
+            await app.state.redis.aclose()
 
 
 app = FastAPI(
@@ -72,6 +96,43 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["*"],
 )
+
+@app.middleware("http")
+async def enforce_api_rate_limits(request: Request, call_next):
+    policy = rate_limit_policy(request.method, request.url.path)
+    if policy is None:
+        return await call_next(request)
+
+    bucket, limit, window_seconds = policy
+    client_host = request.client.host if request.client else "unknown"
+    key = "linkqaz:rate-limit:" + bucket + ":" + client_host
+    redis_client = getattr(request.app.state, "redis", None)
+
+    try:
+        if redis_client is not None:
+            decision = await consume_redis(redis_client, key, limit, window_seconds)
+        else:
+            if os.getenv("APP_ENV", "development").strip().lower() == "production":
+                return JSONResponse(status_code=503, content={"detail": "Rate limiting service is unavailable"})
+            store = getattr(request.app.state, "rate_limit_store", None)
+            if store is None:
+                store = InMemoryRateLimitStore()
+                request.app.state.rate_limit_store = store
+            decision = store.consume(key, limit, window_seconds)
+    except Exception:
+        if os.getenv("APP_ENV", "development").strip().lower() == "production":
+            return JSONResponse(status_code=503, content={"detail": "Rate limiting service is unavailable"})
+        store = getattr(request.app.state, "rate_limit_store", None) or InMemoryRateLimitStore()
+        request.app.state.rate_limit_store = store
+        decision = store.consume(key, limit, window_seconds)
+
+    if not decision.allowed:
+        return JSONResponse(
+            status_code=429,
+            content={"detail": "Too many requests. Please try again later."},
+            headers={"Retry-After": str(decision.retry_after)},
+        )
+    return await call_next(request)
 
 
 class RegisterRequest(BaseModel):
