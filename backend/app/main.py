@@ -3,6 +3,10 @@ import io
 import json
 import os
 import re
+import secrets
+import smtplib
+from email.message import EmailMessage
+from hashlib import sha256
 from contextlib import asynccontextmanager
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Annotated
@@ -21,7 +25,7 @@ from sqlalchemy import and_, func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
-from .database import AIAuditEvent, Base, Creator, CreatorLead, CreatorLink, LinkClick, engine, get_db
+from .database import AIAuditEvent, Base, Creator, CreatorLead, CreatorLink, EmailActionToken, LinkClick, engine, get_db
 from .ai_prompts import BIO_PROMPT_VERSION, BIO_SYSTEM_PROMPT, build_bio_user_prompt, normalize_bio_output
 from .ai_tools import ToolAuthorizationError, authorize_ai_tool
 from .rate_limit import InMemoryRateLimitStore, consume_redis, rate_limit_policy
@@ -163,8 +167,27 @@ class LoginRequest(BaseModel):
 
 
 class TokenResponse(BaseModel):
-    access_token: str
+    access_token: str | None = None
     token_type: str = "bearer"
+    verification_required: bool = False
+    message: str | None = None
+
+
+class EmailActionRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=255)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
+
+
+class ActionTokenRequest(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+
+
+class PasswordResetConfirmRequest(ActionTokenRequest):
+    new_password: str = Field(min_length=8, max_length=128)
 
 
 class BioGenerationRequest(BaseModel):
@@ -362,6 +385,7 @@ class CreatorRead(BaseModel):
     display_name: str
     bio: str
     theme: str = "classic"
+    email_verified: bool = True
     is_published: bool
     links: list[LinkRead]
 
@@ -391,6 +415,7 @@ def creator_to_response(creator: Creator, public_only: bool = False) -> CreatorR
         display_name=creator.display_name,
         bio=creator.bio,
         theme=creator.theme or "classic",
+        email_verified=creator.email_verified,
         is_published=creator.is_published,
         links=[LinkRead.model_validate(link) for link in active_links],
     )
@@ -424,6 +449,8 @@ def get_current_creator(
     creator = db.get(Creator, creator_id)
     if not creator or not creator.password_hash:
         raise unauthorized
+    if email_verification_required() and not creator.email_verified:
+        raise HTTPException(status_code=403, detail="Please verify your email address before accessing your account")
     return creator
 
 
@@ -538,9 +565,101 @@ def readiness(db: Annotated[Session, Depends(get_db)]) -> dict[str, str]:
     return {"status": "ready", "service": "linkqaz-api"}
 
 
+def email_verification_required() -> bool:
+    return os.getenv("EMAIL_VERIFICATION_REQUIRED", "false").strip().lower() in {"1", "true", "yes"}
+
+
+def smtp_is_configured() -> bool:
+    return bool(os.getenv("SMTP_HOST", "").strip() and os.getenv("SMTP_FROM", "").strip())
+
+
+def send_account_email(recipient: str, subject: str, body: str) -> None:
+    """Send account-action email through explicitly configured SMTP; never log tokens."""
+    host = os.getenv("SMTP_HOST", "").strip()
+    sender = os.getenv("SMTP_FROM", "").strip()
+    if not host or not sender:
+        raise RuntimeError("SMTP_HOST and SMTP_FROM must be configured")
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = sender
+    message["To"] = recipient
+    message.set_content(body)
+    port = int(os.getenv("SMTP_PORT", "587"))
+    username = os.getenv("SMTP_USERNAME", "").strip()
+    password = os.getenv("SMTP_PASSWORD", "")
+    use_tls = os.getenv("SMTP_USE_TLS", "true").strip().lower() in {"1", "true", "yes"}
+    if port == 465:
+        with smtplib.SMTP_SSL(host, port, timeout=10) as server:
+            if username:
+                server.login(username, password)
+            server.send_message(message)
+    else:
+        with smtplib.SMTP(host, port, timeout=10) as server:
+            if use_tls:
+                server.starttls()
+            if username:
+                server.login(username, password)
+            server.send_message(message)
+
+
+def issue_email_action_token(
+    db: Session,
+    creator: Creator,
+    purpose: str,
+) -> None:
+    raw_token = secrets.token_urlsafe(32)
+    now = datetime.now(timezone.utc)
+    lifetime = timedelta(hours=24) if purpose == "verify_email" else timedelta(minutes=30)
+    token_record = EmailActionToken(
+        creator_id=creator.id,
+        token_hash=sha256(raw_token.encode("utf-8")).hexdigest(),
+        purpose=purpose,
+        expires_at=now + lifetime,
+    )
+    db.add(token_record)
+    db.commit()
+    base_url = os.getenv("FRONTEND_BASE_URL", "http://localhost:5173").rstrip("/")
+    page = "verify-email" if purpose == "verify_email" else "reset-password"
+    link = f"{base_url}/{page}?token={raw_token}"
+    subject = "Verify your LinkQaz email" if purpose == "verify_email" else "Reset your LinkQaz password"
+    action = "verify your email address" if purpose == "verify_email" else "set a new password"
+    try:
+        send_account_email(
+            creator.email or "",
+            subject,
+            f"Use this one-time LinkQaz link to {action}:\n\n{link}\n\n"
+            f"This link expires in {'24 hours' if purpose == 'verify_email' else '30 minutes'}. "
+            "If you did not request this, you can ignore this message.",
+        )
+    except Exception:
+        db.delete(token_record)
+        db.commit()
+        raise
+
+
+def find_valid_email_action_token(db: Session, raw_token: str, purpose: str) -> EmailActionToken | None:
+    token_hash = sha256(raw_token.encode("utf-8")).hexdigest()
+    record = db.scalar(
+        select(EmailActionToken).where(
+            EmailActionToken.token_hash == token_hash,
+            EmailActionToken.purpose == purpose,
+            EmailActionToken.used_at.is_(None),
+        )
+    )
+    if not record:
+        return None
+    expires_at = _utc_datetime(record.expires_at)
+    if expires_at is None or expires_at <= datetime.now(timezone.utc):
+        return None
+    return record
+
+
 @app.post("/api/v1/auth/register", response_model=TokenResponse, status_code=201)
 def register(payload: RegisterRequest, db: Annotated[Session, Depends(get_db)]):
     username = payload.username.lower()
+    required = email_verification_required()
+    if required and not smtp_is_configured():
+        raise HTTPException(status_code=503, detail="Email verification is enabled but SMTP is not configured")
     existing = db.scalar(
         select(Creator).where(
             (Creator.username == username) | (Creator.email == payload.email)
@@ -551,12 +670,24 @@ def register(payload: RegisterRequest, db: Annotated[Session, Depends(get_db)]):
     creator = Creator(
         username=username,
         email=payload.email,
+        email_verified=not required,
         password_hash=password_hash.hash(payload.password),
         display_name=payload.display_name,
     )
     db.add(creator)
     db.commit()
     db.refresh(creator)
+    if required:
+        try:
+            issue_email_action_token(db, creator, "verify_email")
+        except Exception:
+            db.delete(creator)
+            db.commit()
+            raise HTTPException(status_code=503, detail="Could not send verification email. Please try again later")
+        return TokenResponse(
+            verification_required=True,
+            message="Check your inbox for a verification link before signing in.",
+        )
     return TokenResponse(access_token=create_access_token(creator.id))
 
 
@@ -568,7 +699,68 @@ def login(payload: LoginRequest, db: Annotated[Session, Depends(get_db)]):
         payload.password, creator.password_hash
     ):
         raise HTTPException(status_code=401, detail="Incorrect email or password")
+    if email_verification_required() and not creator.email_verified:
+        raise HTTPException(status_code=403, detail="Please verify your email address before signing in")
     return TokenResponse(access_token=create_access_token(creator.id))
+
+
+@app.post("/api/v1/auth/verify-email/request", tags=["authentication"])
+def request_email_verification(payload: EmailActionRequest, db: Annotated[Session, Depends(get_db)]):
+    creator = db.scalar(select(Creator).where(Creator.email == payload.email))
+    if creator and not creator.email_verified and smtp_is_configured():
+        try:
+            issue_email_action_token(db, creator, "verify_email")
+        except Exception:
+            pass
+    return {"message": "If this account needs verification, an email will be sent shortly."}
+
+
+@app.post("/api/v1/auth/verify-email/confirm", tags=["authentication"])
+def confirm_email_verification(payload: ActionTokenRequest, db: Annotated[Session, Depends(get_db)]):
+    record = find_valid_email_action_token(db, payload.token, "verify_email")
+    if not record:
+        raise HTTPException(status_code=400, detail="Verification link is invalid or expired")
+    creator = db.get(Creator, record.creator_id)
+    if not creator:
+        raise HTTPException(status_code=400, detail="Verification link is invalid or expired")
+    creator.email_verified = True
+    record.used_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"message": "Email address verified. You can now sign in."}
+
+
+@app.post("/api/v1/auth/password-reset/request", tags=["authentication"])
+def request_password_reset(payload: EmailActionRequest, db: Annotated[Session, Depends(get_db)]):
+    creator = db.scalar(select(Creator).where(Creator.email == payload.email))
+    if creator and smtp_is_configured():
+        try:
+            issue_email_action_token(db, creator, "password_reset")
+        except Exception:
+            pass
+    return {"message": "If an account exists for this email, a password reset link will be sent shortly."}
+
+
+@app.post("/api/v1/auth/password-reset/confirm", tags=["authentication"])
+def confirm_password_reset(payload: PasswordResetConfirmRequest, db: Annotated[Session, Depends(get_db)]):
+    record = find_valid_email_action_token(db, payload.token, "password_reset")
+    if not record:
+        raise HTTPException(status_code=400, detail="Password reset link is invalid or expired")
+    creator = db.get(Creator, record.creator_id)
+    if not creator:
+        raise HTTPException(status_code=400, detail="Password reset link is invalid or expired")
+    creator.password_hash = password_hash.hash(payload.new_password)
+    now = datetime.now(timezone.utc)
+    tokens = db.scalars(
+        select(EmailActionToken).where(
+            EmailActionToken.creator_id == creator.id,
+            EmailActionToken.purpose == "password_reset",
+            EmailActionToken.used_at.is_(None),
+        )
+    ).all()
+    for token_record in tokens:
+        token_record.used_at = now
+    db.commit()
+    return {"message": "Password updated. You can now sign in with your new password."}
 
 
 @app.get("/api/v1/account/export", tags=["privacy"])
@@ -593,6 +785,7 @@ def export_creator_account(
         "profile": {
             "username": creator.username,
             "email": creator.email,
+            "email_verified": creator.email_verified,
             "display_name": creator.display_name,
             "bio": creator.bio,
             "is_published": creator.is_published,
@@ -642,6 +835,7 @@ def delete_creator_account(
         db.query(LinkClick).filter(LinkClick.link_id.in_(link_ids)).delete(synchronize_session=False)
     db.query(CreatorLead).filter(CreatorLead.creator_id == creator.id).delete(synchronize_session=False)
     db.query(AIAuditEvent).filter(AIAuditEvent.creator_id == creator.id).delete(synchronize_session=False)
+    db.query(EmailActionToken).filter(EmailActionToken.creator_id == creator.id).delete(synchronize_session=False)
     db.query(CreatorLink).filter(CreatorLink.creator_id == creator.id).delete(synchronize_session=False)
     db.delete(creator)
     db.commit()
