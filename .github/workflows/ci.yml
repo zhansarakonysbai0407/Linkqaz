@@ -117,6 +117,12 @@ jobs:
               exit 1
             }
           done
+      - name: Run responsive browser regression tests
+        working-directory: frontend
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+          npm run test:e2e
       - name: Stop the full stack
         if: always()
         run: docker compose down -v
