@@ -32,7 +32,7 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-uvicorn app.main:app --reload
+alembic upgrade head\nuvicorn app.main:app --reload
 ```
 
 The API is available at http://localhost:8000 and Swagger UI at http://localhost:8000/docs.
@@ -62,7 +62,7 @@ docker compose up --build
 - Swagger UI: http://localhost:8000/docs
 - PostgreSQL: localhost:5432
 
-Compose starts PostgreSQL, the FastAPI backend, and the React production build served by Nginx. For a shared or production environment, set strong `JWT_SECRET` and `POSTGRES_PASSWORD` values in the environment before starting the stack. The defaults are for local development only.
+Compose starts PostgreSQL, the FastAPI backend, and the React production build served by Nginx. The backend container applies Alembic migrations before starting FastAPI. For a shared or production environment, set strong `JWT_SECRET` and `POSTGRES_PASSWORD` values in the environment before starting the stack. The defaults are for local development only.
 
 To run only the database for a locally started backend, use `docker compose up -d db` and set `DATABASE_URL=postgresql+psycopg://linkqaz:linkqaz_dev@localhost:5432/linkqaz`.
 
@@ -143,7 +143,7 @@ pip install -r requirements.txt
 python -m pytest -q
 ```
 
-The test suite uses isolated test database fixtures where applicable and should not require a production database. GitHub Actions also runs the backend test suite on pushes and pull requests that change backend files.
+The test suite uses isolated test database fixtures where applicable and should not require a production database. Schema migrations live in `backend/alembic/versions/` and are applied automatically by the backend Docker container. GitHub Actions also runs the backend test suite on pushes and pull requests that change backend files.
 
 ## Backend environment variables
 
@@ -164,5 +164,5 @@ Only include trusted frontend origins in `CORS_ORIGINS`. Do not include URL path
 - Protected creator and link mutations require a valid JWT and verify resource ownership.
 - Configure a unique, strong `JWT_SECRET`, HTTPS, production CORS origins, database backups, and secret storage before deployment.
 - JWT access tokens currently expire after 60 minutes; refresh-token and account-recovery flows are not implemented yet.
-- Google OAuth, analytics aggregation, database migrations, and production deployment remain planned work. Lead capture is stored in the database; Telegram delivery is optional and configured with `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Telegram delivery failures do not discard submitted leads. AI bio generation requires `AI_API_KEY`; optional `AI_BASE_URL` and `AI_MODEL` configure an OpenAI-compatible provider. Keep provider credentials in the backend environment, never in frontend variables or source control.
+- Google OAuth, analytics aggregation, and production deployment hardening remain planned work. Database schema changes are managed with Alembic; run `alembic upgrade head` from the `backend` directory before starting a production instance. Lead capture is stored in the database; Telegram delivery is optional and configured with `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Telegram delivery failures do not discard submitted leads. AI bio generation requires `AI_API_KEY`; optional `AI_BASE_URL` and `AI_MODEL` configure an OpenAI-compatible provider. Keep provider credentials in the backend environment, never in frontend variables or source control.
 - Do not use the initial development configuration as a production service before security review and migration setup.
