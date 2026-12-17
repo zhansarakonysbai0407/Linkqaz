@@ -28,5 +28,5 @@ docker compose exec -T db pg_restore --list < "$BACKUP_FILE" >/dev/null
 echo "Restoring $BACKUP_FILE into database '$RESTORE_DATABASE'..."
 docker compose exec -T db pg_restore \
   --exit-on-error --clean --if-exists --no-owner --no-privileges \
-  --username linkqaz --dbname "$RESTORE_DATABASE" - < "$BACKUP_FILE"
+  --username linkqaz --dbname "$RESTORE_DATABASE" < "$BACKUP_FILE"
 echo "Restore completed. Verify application data and run smoke tests before routing traffic."
