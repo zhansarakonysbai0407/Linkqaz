@@ -1174,3 +1174,90 @@ def test_link_schedule_requires_timezone_and_valid_window():
         headers=headers,
     )
     assert invalid_window.status_code == 422
+
+
+def test_email_verification_required_blocks_login_until_one_time_token_is_used(monkeypatch):
+    monkeypatch.setenv("EMAIL_VERIFICATION_REQUIRED", "true")
+    monkeypatch.setenv("SMTP_HOST", "smtp.example.test")
+    monkeypatch.setenv("SMTP_FROM", "no-reply@example.test")
+    sent = []
+    monkeypatch.setattr("app.main.send_account_email", lambda to, subject, body: sent.append((to, subject, body)))
+
+    response = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "verify@example.com",
+            "password": "correct-horse-battery",
+            "username": "verify_creator",
+            "display_name": "Verify Creator",
+        },
+    )
+    assert response.status_code == 201
+    assert response.json()["verification_required"] is True
+    assert response.json()["access_token"] is None
+    assert len(sent) == 1
+
+    blocked = client.post(
+        "/api/v1/auth/login",
+        json={"email": "verify@example.com", "password": "correct-horse-battery"},
+    )
+    assert blocked.status_code == 403
+
+    raw_token = sent[0][2].split("?token=", 1)[1].split()[0]
+    verified = client.post("/api/v1/auth/verify-email/confirm", json={"token": raw_token})
+    assert verified.status_code == 200
+    assert verified.json()["message"].startswith("Email address verified")
+    assert client.post("/api/v1/auth/verify-email/confirm", json={"token": raw_token}).status_code == 400
+    assert client.post(
+        "/api/v1/auth/login",
+        json={"email": "verify@example.com", "password": "correct-horse-battery"},
+    ).status_code == 200
+
+
+def test_password_reset_uses_expiring_single_use_token_and_generic_request_response(monkeypatch):
+    register_user(email="reset@example.com", username="reset_creator")
+    monkeypatch.setenv("SMTP_HOST", "smtp.example.test")
+    monkeypatch.setenv("SMTP_FROM", "no-reply@example.test")
+    sent = []
+    monkeypatch.setattr("app.main.send_account_email", lambda to, subject, body: sent.append((to, subject, body)))
+
+    request = client.post("/api/v1/auth/password-reset/request", json={"email": "reset@example.com"})
+    unknown = client.post("/api/v1/auth/password-reset/request", json={"email": "missing@example.com"})
+    assert request.status_code == unknown.status_code == 200
+    assert request.json() == unknown.json()
+    assert len(sent) == 1
+    raw_token = sent[0][2].split("?token=", 1)[1].split()[0]
+
+    updated = client.post(
+        "/api/v1/auth/password-reset/confirm",
+        json={"token": raw_token, "new_password": "new-correct-horse-battery"},
+    )
+    assert updated.status_code == 200
+    assert client.post(
+        "/api/v1/auth/password-reset/confirm",
+        json={"token": raw_token, "new_password": "another-new-password"},
+    ).status_code == 400
+    assert client.post(
+        "/api/v1/auth/login",
+        json={"email": "reset@example.com", "password": "correct-horse-battery"},
+    ).status_code == 401
+    assert client.post(
+        "/api/v1/auth/login",
+        json={"email": "reset@example.com", "password": "new-correct-horse-battery"},
+    ).status_code == 200
+
+
+def test_verification_required_fails_closed_without_smtp_configuration(monkeypatch):
+    monkeypatch.setenv("EMAIL_VERIFICATION_REQUIRED", "true")
+    monkeypatch.delenv("SMTP_HOST", raising=False)
+    monkeypatch.delenv("SMTP_FROM", raising=False)
+    response = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "no-smtp@example.com",
+            "password": "correct-horse-battery",
+            "username": "no_smtp_creator",
+            "display_name": "No SMTP",
+        },
+    )
+    assert response.status_code == 503
