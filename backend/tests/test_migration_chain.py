@@ -54,7 +54,7 @@ def test_all_migrations_apply_to_a_clean_sqlite_database(tmp_path, monkeypatch):
         inspector = inspect(engine)
         tables = set(inspector.get_table_names())
         assert "alembic_version" in tables
-        assert {"creators", "creator_links", "link_clicks", "creator_leads", "ai_audit_events"}.issubset(tables)
+        assert {"creators", "creator_links", "link_clicks", "creator_leads", "ai_audit_events", "email_action_tokens"}.issubset(tables)
 
         link_columns = {item["name"] for item in inspector.get_columns("creator_links")}
         assert {"category", "publish_at", "expires_at"}.issubset(link_columns)
@@ -62,7 +62,7 @@ def test_all_migrations_apply_to_a_clean_sqlite_database(tmp_path, monkeypatch):
         assert "ix_creator_links_category" in link_indexes
 
         creator_columns = {item["name"] for item in inspector.get_columns("creators")}
-        assert "theme" in creator_columns
+        assert {"theme", "email_verified"}.issubset(creator_columns)
 
         creator_indexes = {item["name"] for item in inspector.get_indexes("creators")}
         click_indexes = {item["name"] for item in inspector.get_indexes("link_clicks")}
