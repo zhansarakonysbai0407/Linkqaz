@@ -57,7 +57,7 @@ docker compose up -d db
 
 Set `DATABASE_URL=postgresql+psycopg://linkqaz:linkqaz_dev@localhost:5432/linkqaz` before starting the backend to use PostgreSQL.
 
-## Authentication API
+## Public creator pages\n\nPublished creator pages are available in the React app at `/u/{username}`. The page loads the published creator profile from `GET /api/v1/creators/{username}` and displays the creator name, bio, and active links. Draft or unknown profiles show an unavailable state.\n\n## Authentication API
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
