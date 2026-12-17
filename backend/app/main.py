@@ -97,6 +97,10 @@ class LinkCreate(BaseModel):
         return value
 
 
+class LinkOrderUpdate(BaseModel):
+    link_ids: list[int] = Field(max_length=100)
+
+
 class CreatorProfileUpdate(BaseModel):
     display_name: str = Field(min_length=1, max_length=100)
     bio: str = Field(default="", max_length=500)
@@ -298,6 +302,39 @@ def add_link(
     db.commit()
     db.refresh(link)
     return link
+
+
+@app.patch("/api/v1/creators/{username}/links/order", response_model=CreatorRead)
+def reorder_creator_links(
+    username: str,
+    payload: LinkOrderUpdate,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    require_owner(creator, username)
+    active_links = list(
+        db.scalars(
+            select(CreatorLink).where(
+                CreatorLink.creator_id == creator.id,
+                CreatorLink.is_active.is_(True),
+            )
+        )
+    )
+    current_ids = {link.id for link in active_links}
+    requested_ids = payload.link_ids
+    if len(requested_ids) != len(set(requested_ids)) or set(requested_ids) != current_ids:
+        raise HTTPException(
+            status_code=422,
+            detail="link_ids must contain every active link exactly once",
+        )
+    links_by_id = {link.id: link for link in active_links}
+    for position, link_id in enumerate(requested_ids):
+        links_by_id[link_id].position = position
+    db.commit()
+    refreshed = db.scalar(
+        select(Creator).options(selectinload(Creator.links)).where(Creator.id == creator.id)
+    )
+    return creator_to_response(refreshed)
 
 
 @app.patch("/api/v1/links/{link_id}", response_model=LinkRead)
