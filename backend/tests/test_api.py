@@ -5,6 +5,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.database import Base, get_db
+from app import main as main_module
 from app.main import app
 
 test_engine = create_engine(
@@ -30,6 +31,7 @@ client = TestClient(app)
 
 @pytest.fixture(autouse=True)
 def reset_database():
+    main_module._rate_limit_buckets.clear()
     Base.metadata.drop_all(bind=test_engine)
     Base.metadata.create_all(bind=test_engine)
     yield
