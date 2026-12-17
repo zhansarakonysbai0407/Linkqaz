@@ -23,9 +23,9 @@ def send_telegram_notification(
     if not token or not chat_id:
         raise TelegramNotConfigured
     text = (
-        "New LinkQaz inquiry\\n"
-        f"From: {visitor_name}\\n"
-        f"Email: {visitor_email}\\n"
+        "New LinkQaz inquiry\n"
+        f"From: {visitor_name}\n"
+        f"Email: {visitor_email}\n"
         f"Message: {message}"
     )
     request = Request(
