@@ -61,3 +61,10 @@ jobs:
         run: docker compose config --quiet
       - name: Build application images
         run: docker compose build
+      - name: Start the full stack and apply migrations
+        run: docker compose up -d
+      - name: Verify database readiness through the API
+        run: curl --fail --retry 20 --retry-connrefused --retry-delay 3 http://localhost:8000/ready
+      - name: Stop the full stack
+        if: always()
+        run: docker compose down -v
