@@ -136,7 +136,7 @@ jobs:
           docker compose exec -T db psql -U linkqaz -d linkqaz_restore_test -tAc "SELECT to_regclass('public.alembic_version') IS NOT NULL" | grep -qx t
       - name: Verify frontend security headers
         run: |
-          curl --fail --silent --show-error -D response-headers.txt -o /dev/null http://localhost:3000/
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 2 -D response-headers.txt -o /dev/null http://localhost:3000/
           for header in "X-Content-Type-Options: nosniff" "X-Frame-Options: DENY" "Referrer-Policy: strict-origin-when-cross-origin" "Content-Security-Policy:"; do
             grep -qi "^$header" response-headers.txt || {
               echo "Missing expected response header: $header"
