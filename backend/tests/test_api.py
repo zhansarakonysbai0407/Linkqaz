@@ -931,3 +931,52 @@ def test_lead_status_rejects_unknown_values_and_empty_updates():
         headers=headers,
     )
     assert empty.status_code == 422
+
+def test_analytics_date_filters_and_csv_export():
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+    created = client.post(
+        "/api/v1/creators/creator_one/links",
+        json={"title": "Portfolio", "url": "https://example.com/portfolio", "position": 0},
+        headers=headers,
+    )
+    assert created.status_code == 201
+    link_id = created.json()["id"]
+    clicked = client.get(f"/r/{link_id}", follow_redirects=False)
+    assert clicked.status_code == 307
+
+    today = datetime.now(timezone.utc).date().isoformat()
+    filtered = client.get(
+        f"/api/v1/analytics?start_date={today}&end_date={today}",
+        headers=headers,
+    )
+    assert filtered.status_code == 200
+    assert filtered.json()["total_clicks"] == 1
+    assert filtered.json()["links"][0]["clicks"] == 1
+
+    future = client.get(
+        "/api/v1/analytics?start_date=2099-01-01",
+        headers=headers,
+    )
+    assert future.status_code == 200
+    assert future.json()["total_clicks"] == 0
+    assert future.json()["links"][0]["clicks"] == 0
+
+    invalid_range = client.get(
+        "/api/v1/analytics?start_date=2026-12-18&end_date=2026-12-17",
+        headers=headers,
+    )
+    assert invalid_range.status_code == 422
+
+    exported = client.get(
+        f"/api/v1/analytics/export?start_date={today}&end_date={today}",
+        headers=headers,
+    )
+    assert exported.status_code == 200
+    assert "text/csv" in exported.headers["content-type"]
+    assert "attachment; filename=" in exported.headers["content-disposition"]
+    assert "link_id,link_title,clicks,start_date,end_date" in exported.text
+    assert f"{link_id},Portfolio,1,{today},{today}" in exported.text
+
+    unauthorized = client.get("/api/v1/analytics/export")
+    assert unauthorized.status_code == 401
