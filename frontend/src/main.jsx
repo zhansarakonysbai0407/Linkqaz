@@ -57,6 +57,14 @@ export function PublicProfile({ username }) {
     return () => { active = false; };
   }, [username]);
 
+  useEffect(() => {
+    if (!creator) return;
+    document.title = creator.social_title || (creator.display_name + " | LinkQaz");
+    const description = creator.social_description || creator.bio || ("Visit " + creator.display_name + "'s creator page on LinkQaz.");
+    const meta = document.querySelector('meta[name="description"]');
+    if (meta) meta.setAttribute("content", description);
+  }, [creator]);
+
   async function submitLead(event) {
     event.preventDefault();
     setLeadBusy(true); setLeadError("");
