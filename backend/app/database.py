@@ -32,6 +32,9 @@ class Creator(Base):
     leads: Mapped[list["CreatorLead"]] = relationship(
         back_populates="creator", cascade="all, delete-orphan"
     )
+    telegram_settings: Mapped["CreatorTelegramSettings | None"] = relationship(
+        back_populates="creator", cascade="all, delete-orphan", uselist=False
+    )
 
 
 class CreatorLink(Base):
@@ -65,3 +68,12 @@ class CreatorLead(Base):
     message: Mapped[str] = mapped_column(String(2000))
     created_at: Mapped[str] = mapped_column(String(40), default=lambda: datetime.now(timezone.utc).isoformat())
     creator: Mapped[Creator] = relationship(back_populates="leads")
+
+
+class CreatorTelegramSettings(Base):
+    __tablename__ = "creator_telegram_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    creator_id: Mapped[int] = mapped_column(ForeignKey("creators.id", ondelete="CASCADE"), unique=True, index=True)
+    chat_id: Mapped[str] = mapped_column(String(64))
+    creator: Mapped[Creator] = relationship(back_populates="telegram_settings")
