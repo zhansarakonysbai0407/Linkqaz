@@ -50,6 +50,11 @@ Use synthetic emails and non-sensitive profile content. Never copy production to
 - [ ] Open a public link and confirm the browser reaches the intended destination.
 - [ ] Confirm click totals increment once for the tested redirect.
 
+### Analytics
+- [ ] Filter click totals by start and end date.
+- [ ] Export the currently selected analytics range as CSV and verify the downloaded rows match the dashboard.
+- [ ] Confirm analytics endpoints reject unauthenticated access and never include another creator's links.
+
 ### Collaboration requests
 - [ ] Submit a valid request from a public profile.
 - [ ] Confirm the owner sees the request in their inbox.
