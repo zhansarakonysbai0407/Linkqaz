@@ -74,6 +74,10 @@ function DashboardApp() {
   const [auth, setAuth] = useState({ email: "", password: "", username: "", display_name: "" });
   const [link, setLink] = useState({ title: "", url: "" });
   const [profile, setProfile] = useState({ display_name: "", bio: "" });
+  const [aiBrief, setAiBrief] = useState("");
+  const [aiLanguage, setAiLanguage] = useState("English");
+  const [aiTone, setAiTone] = useState("professional and friendly");
+  const [aiBusy, setAiBusy] = useState(false);
   const [editingLink, setEditingLink] = useState(null);
   const [analytics, setAnalytics] = useState({ total_clicks: 0, links: [] });
 
@@ -142,6 +146,19 @@ function DashboardApp() {
       setNotice("Profile updated successfully.");
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
+  }
+
+  async function generateBio() {
+    setAiBusy(true); setError(""); setNotice("");
+    try {
+      const result = await api("/api/v1/ai/generate-bio", {
+        method: "POST",
+        body: JSON.stringify({ brief: aiBrief, language: aiLanguage, tone: aiTone }),
+      }, token);
+      setProfile(current => ({ ...current, bio: result.bio }));
+      setNotice("AI bio generated. Review it and save your profile.");
+    } catch (err) { setError(err.message); }
+    finally { setAiBusy(false); }
   }
 
   async function saveLink(event) {
@@ -266,6 +283,13 @@ function DashboardApp() {
               <h2>Edit your profile</h2>
               <form onSubmit={saveProfile} className="link-form">
                 <label>Display name<input value={profile.display_name} onChange={e => setProfile({ ...profile, display_name: e.target.value })} minLength="1" maxLength="100" required /></label>
+                <label>Describe yourself for AI<input value={aiBrief} onChange={e => setAiBrief(e.target.value)} maxLength="1000" placeholder="I am a photographer who creates travel content..." /></label>
+                <div className="ai-options">
+                  <label>Language<select value={aiLanguage} onChange={e => setAiLanguage(e.target.value)}><option>English</option><option>Russian</option><option>Kazakh</option></select></label>
+                  <label>Tone<select value={aiTone} onChange={e => setAiTone(e.target.value)}><option>professional and friendly</option><option>creative and energetic</option><option>minimal and elegant</option><option>warm and personal</option></select></label>
+                </div>
+                <button type="button" className="cta" onClick={generateBio} disabled={busy || aiBusy || aiBrief.trim().length < 10}>{aiBusy ? "Generating..." : "Generate bio with AI ✦"}</button>
+                <p className="fine-print">AI creates a draft. Review and edit it before saving your profile.</p>
                 <label>Bio<textarea value={profile.bio} onChange={e => setProfile({ ...profile, bio: e.target.value })} maxLength="500" rows="4" placeholder="Tell visitors a little about yourself..." /></label>
                 <p className="fine-print">{profile.bio.length}/500 characters</p>
                 <button className="cta" disabled={busy}>Save profile</button>
