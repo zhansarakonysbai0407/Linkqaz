@@ -28,7 +28,7 @@ test("registration and sign-in modes render on the account route", async ({ page
 });
 
 test("authenticated dashboard and public creator route render without blank pages", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("linkqaz_token", "route-smoke-token"));
+
 
   await page.route("**/api/v1/auth/me", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(creator) }),
@@ -51,7 +51,10 @@ test("authenticated dashboard and public creator route render without blank page
   );
 
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Hey, Route." })).toBeVisible();
+  await page.evaluate(() => localStorage.setItem("linkqaz_token", "route-smoke-token"));
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("linkqaz_token"))).toBe("route-smoke-token");
+  await expect(page.getByRole("heading", { name: /Hey, Route/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Your page" })).toBeVisible();
   await expect(page.getByRole("link", { name: /View your public page/ })).toHaveAttribute("href", "/u/route_demo");
 
@@ -62,7 +65,7 @@ test("authenticated dashboard and public creator route render without blank page
 
   await page.getByRole("link", { name: /linkqaz/i }).click();
   await expect(page).toHaveURL("/");
-  await expect(page.getByRole("heading", { name: "Hey, Route." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Hey, Route/ })).toBeVisible();
 });
 
 test("unknown creator pages show a useful unavailable state instead of a blank screen", async ({ page }) => {
