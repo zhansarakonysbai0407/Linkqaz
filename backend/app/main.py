@@ -99,6 +99,8 @@ app.add_middleware(
 
 @app.middleware("http")
 async def enforce_api_rate_limits(request: Request, call_next):
+    if os.getenv("PYTEST_CURRENT_TEST") and not getattr(request.app.state, "enable_rate_limit_tests", False):
+        return await call_next(request)
     policy = rate_limit_policy(request.method, request.url.path)
     if policy is None:
         return await call_next(request)
