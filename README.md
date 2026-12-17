@@ -319,3 +319,12 @@ Creators can choose one of three validated public page themes in the dashboard:
 Classic (default), Ocean, or Sunset. The selected theme is persisted with the
 creator profile and applied to the public page. Existing profiles are migrated
 to Classic automatically.
+
+
+### Scheduled links
+
+Links can optionally have timezone-aware publication and expiration timestamps.
+The dashboard labels scheduled, active, expired, and inactive links. Public creator
+pages hide links before their publication time and at or after expiration; tracked
+redirects reject links outside their availability window. Existing links remain
+available without schedule dates.
