@@ -241,3 +241,54 @@ def test_link_reorder_rejects_missing_duplicate_and_foreign_ids():
     assert missing.status_code == 422
     assert duplicate.status_code == 422
     assert foreign.status_code == 422
+
+
+def test_creator_analytics_reports_totals_and_top_link():
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+    link_ids = []
+    for title in ["Portfolio", "Instagram", "Shop"]:
+        created = client.post(
+            "/api/v1/creators/creator_one/links",
+            json={"title": title, "url": "https://example.com", "position": len(link_ids)},
+            headers=headers,
+        )
+        assert created.status_code == 201
+        link_ids.append(created.json()["id"])
+
+    for link_id, visits in zip(link_ids, [2, 5, 1]):
+        for _ in range(visits):
+            response = client.get(
+                f"/api/v1/links/{link_id}/redirect", follow_redirects=False
+            )
+            assert response.status_code == 307
+
+    analytics = client.get(
+        "/api/v1/creators/creator_one/analytics", headers=headers
+    )
+    assert analytics.status_code == 200
+    body = analytics.json()
+    assert body["total_clicks"] == 8
+    assert [item["click_count"] for item in body["links"]] == [2, 5, 1]
+    assert body["top_link"]["title"] == "Instagram"
+    assert body["top_link"]["click_count"] == 5
+
+
+def test_creator_analytics_empty_and_requires_owner():
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+    empty = client.get(
+        "/api/v1/creators/creator_one/analytics", headers=headers
+    )
+    assert empty.status_code == 200
+    assert empty.json() == {"total_clicks": 0, "links": [], "top_link": None}
+
+    unauthorized = client.get("/api/v1/creators/creator_one/analytics")
+    assert unauthorized.status_code == 401
+
+    other_token = register_user("other@example.com", "other_user")
+    denied = client.get(
+        "/api/v1/creators/creator_one/analytics",
+        headers={"Authorization": f"Bearer {other_token}"},
+    )
+    assert denied.status_code == 403
