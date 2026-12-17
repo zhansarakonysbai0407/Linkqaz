@@ -54,7 +54,16 @@ def test_all_migrations_apply_to_a_clean_sqlite_database(tmp_path, monkeypatch):
         inspector = inspect(engine)
         tables = set(inspector.get_table_names())
         assert "alembic_version" in tables
-        assert {"creators", "creator_links"}.issubset(tables)
+        assert {"creators", "creator_links", "link_clicks", "creator_leads", "ai_audit_events"}.issubset(tables)
+
+        creator_indexes = {item["name"] for item in inspector.get_indexes("creators")}
+        click_indexes = {item["name"] for item in inspector.get_indexes("link_clicks")}
+        lead_indexes = {item["name"] for item in inspector.get_indexes("creator_leads")}
+        audit_indexes = {item["name"] for item in inspector.get_indexes("ai_audit_events")}
+        assert {"ix_creators_username", "ix_creators_email"}.issubset(creator_indexes)
+        assert {"ix_link_clicks_link_id", "ix_link_clicks_clicked_at"}.issubset(click_indexes)
+        assert {"ix_creator_leads_creator_id", "ix_creator_leads_status"}.issubset(lead_indexes)
+        assert {"ix_ai_audit_events_creator_id", "ix_ai_audit_events_status"}.issubset(audit_indexes)
 
         with engine.connect() as connection:
             applied_revision = connection.exec_driver_sql(
