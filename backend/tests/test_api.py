@@ -367,3 +367,35 @@ def test_link_input_is_trimmed_and_blank_titles_are_rejected():
         headers=headers,
     )
     assert invalid_url.status_code == 422
+
+
+
+def test_login_rejects_out_of_range_request_fields():
+    too_short_password = client.post(
+        "/api/v1/auth/login",
+        json={"email": "creator@example.com", "password": "short"},
+    )
+    assert too_short_password.status_code == 422
+
+    too_long_password = client.post(
+        "/api/v1/auth/login",
+        json={"email": "creator@example.com", "password": "p" * 129},
+    )
+    assert too_long_password.status_code == 422
+
+    too_long_email = client.post(
+        "/api/v1/auth/login",
+        json={"email": f"{'a' * 245}@example.com", "password": "correct-horse-battery"},
+    )
+    assert too_long_email.status_code == 422
+
+
+def test_cors_origin_parser_trims_values_and_uses_safe_fallback():
+    from app.main import parse_cors_origins
+
+    assert parse_cors_origins(" https://app.example.kz, https://admin.example.kz , ") == [
+        "https://app.example.kz",
+        "https://admin.example.kz",
+    ]
+    assert parse_cors_origins(" ,  ") == ["http://localhost:5173"]
+    assert parse_cors_origins(None) == ["http://localhost:5173"]
