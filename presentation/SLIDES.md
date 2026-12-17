@@ -34,13 +34,13 @@ Speaker note: SMTP is an external provider integration, not a third HTTP API. Th
 
 ## Slide 4 — AI-assisted development and quality gates (2:35–3:30)
 - Changes tracked through labeled GitHub Issues and a feature branch / PR workflow.
-- Backend suite: **97 tests passed** on the recorded latest full CI run.
+- Backend suite: **97 tests passed** on the latest full CI run.
 - Frontend: **9 component tests passed** and production build passed.
 - Playwright journey: registration, sign-in, publish, tracked click, lead capture, inbox status.
 - Responsive checks at 360px and 390px.
 - Dependency audit, workflow YAML validation, and full-history secret scan passed.
 
-Speaker note: cite CI run [50119049932](https://github.com/zhansarakonysbai0407/Linkqaz/actions/runs/50119049932), commit `e4adda0ed796ac18386c5fe6b65b8b149eb0be38`. This evidence is for that commit; later changes require a fresh run.
+Speaker note: cite the latest CI run [50120841161](https://github.com/zhansarakonysbai0407/Linkqaz/actions/runs/50120841161), head commit `52bbbcbb8d2a7cfb1f7aba5883cfa70056a35efd`. All six jobs completed successfully for this commit.
 
 ## Slide 5 — Live product demo (3:30–5:10)
 1. Register a demo creator or sign in with a prepared synthetic account.
