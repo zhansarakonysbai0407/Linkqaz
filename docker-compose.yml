@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: linkqaz-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: linkqaz
+      POSTGRES_USER: linkqaz
+      POSTGRES_PASSWORD: linkqaz_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - linkqaz_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U linkqaz -d linkqaz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  linkqaz_postgres_data:
