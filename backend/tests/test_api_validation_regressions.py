@@ -1,7 +1,7 @@
 from sqlalchemy import func, select
 
 from app.database import Creator
-from tests.test_api import TestingSessionLocal, client
+from test_api import TestingSessionLocal, client
 
 
 def _creator_count() -> int:
@@ -47,7 +47,7 @@ def test_registration_malformed_email_returns_validation_error_without_writing()
 
 
 def test_analytics_rejects_malformed_dates_with_stable_validation_shape():
-    from tests.test_api import register_user
+    from test_api import register_user
 
     token = register_user()
     response = client.get(
