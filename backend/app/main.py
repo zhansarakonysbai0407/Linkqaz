@@ -106,6 +106,23 @@ class BioGenerationResponse(BaseModel):
 
 
 
+
+class CreatorTelegramSettingsUpdate(BaseModel):
+    chat_id: str | None = Field(default=None, max_length=100)
+
+    @field_validator("chat_id")
+    @classmethod
+    def normalize_chat_id(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
+class CreatorTelegramSettingsRead(BaseModel):
+    chat_id: str | None
+
+
 class LeadCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     email: str = Field(min_length=5, max_length=255)
@@ -383,10 +400,34 @@ def get_creator(username: str, db: Annotated[Session, Depends(get_db)]):
 
 
 
+
+@app.get("/api/v1/creators/{username}/telegram", response_model=CreatorTelegramSettingsRead, tags=["integrations"])
+def get_creator_telegram_settings(
+    username: str,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+):
+    require_owner(creator, username)
+    return CreatorTelegramSettingsRead(chat_id=creator.telegram_chat_id)
+
+
+@app.patch("/api/v1/creators/{username}/telegram", response_model=CreatorTelegramSettingsRead, tags=["integrations"])
+def update_creator_telegram_settings(
+    username: str,
+    payload: CreatorTelegramSettingsUpdate,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    require_owner(creator, username)
+    creator.telegram_chat_id = payload.chat_id
+    db.commit()
+    db.refresh(creator)
+    return CreatorTelegramSettingsRead(chat_id=creator.telegram_chat_id)
+
+
 async def notify_telegram_lead(creator: Creator, lead: CreatorLead) -> None:
     """Send a best-effort Telegram notification; lead storage never depends on Telegram."""
     bot_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
-    chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+    chat_id = (creator.telegram_chat_id or os.getenv("TELEGRAM_CHAT_ID", "")).strip()
     if not bot_token or not chat_id:
         return
     message_text = (
