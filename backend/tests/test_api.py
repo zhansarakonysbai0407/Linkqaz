@@ -628,3 +628,29 @@ def test_telegram_failure_does_not_discard_saved_lead(monkeypatch):
     )
     assert response.status_code == 201
     assert len(client.get("/api/v1/leads", headers=headers).json()) == 1
+
+
+def test_openapi_contract_covers_public_and_private_lead_endpoints():
+    schema = client.get("/openapi.json").json()
+    paths = schema["paths"]
+
+    public_lead = paths["/api/v1/creators/{username}/leads"]["post"]
+    private_inbox = paths["/api/v1/leads"]["get"]
+    status_update = paths["/api/v1/leads/{lead_id}"]["patch"]
+
+    assert public_lead["responses"]["201"]["description"]
+    assert "security" not in public_lead
+    assert private_inbox["security"]
+    assert status_update["security"]
+    assert "LeadCreate" in schema["components"]["schemas"]
+    assert "LeadRead" in schema["components"]["schemas"]
+
+
+def test_public_creator_response_contract_does_not_expose_private_fields():
+    schema = client.get("/openapi.json").json()
+    creator_schema = schema["components"]["schemas"]["CreatorRead"]
+    properties = creator_schema["properties"]
+
+    assert {"username", "display_name", "bio", "is_published", "links"} <= set(properties)
+    assert "email" not in properties
+    assert "password_hash" not in properties
