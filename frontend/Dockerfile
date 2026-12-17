@@ -9,8 +9,10 @@ ENV VITE_API_URL=$VITE_API_URL
 RUN npm run build
 
 FROM nginx:1.27-alpine
+ARG VITE_API_URL=http://localhost:8000
 COPY nginx.conf /etc/nginx/conf.d/default.conf
-RUN nginx -t
+RUN sed -i "s|__API_CONNECT_ORIGIN__|${VITE_API_URL}|g" /etc/nginx/conf.d/default.conf \
+    && nginx -t
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]
