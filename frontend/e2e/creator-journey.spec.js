@@ -12,8 +12,19 @@ test("creator can register, sign in, publish a page, track a click, and receive 
   await page.getByLabel("Username").fill(username);
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
+  const registrationResponsePromise = page.waitForResponse((response) =>
+    response.url().endsWith("/api/v1/auth/register") && response.request().method() === "POST",
+  );
   await page.getByRole("button", { name: /Create my page/i }).click();
-  await expect(page.getByRole("heading", { name: /Hey, E2E/i })).toBeVisible();
+  const registrationResponse = await registrationResponsePromise;
+  expect(registrationResponse.status(), await registrationResponse.text()).toBe(201);
+
+  const currentCreatorResponse = await page.waitForResponse((response) =>
+    response.url().endsWith("/api/v1/auth/me") && response.request().method() === "GET",
+  );
+  expect(currentCreatorResponse.status(), await currentCreatorResponse.text()).toBe(200);
+  await expect(page.locator(".dashboard-heading h1")).toContainText("Hey,");
+  await expect(page.locator(".dashboard-heading h1")).toContainText("E2E");
 
   // Verify that a newly registered creator can sign out and sign in again.
   await page.getByRole("button", { name: "Sign out" }).click();
