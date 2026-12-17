@@ -89,3 +89,17 @@ footer { border-top: 1px solid #344052; padding-top: 20px; color: #8390a3; font-
   .public-card { padding: 30px 20px; }
   .public-brand { margin-bottom: 36px; }
 }
+
+textarea { width: 100%; resize: vertical; min-height: 96px; border: 1px solid #3a4960; border-radius: 10px; padding: 13px 14px; background: #101827; color: #f7f8fb; outline: none; font: inherit; font-size: 14px; line-height: 1.5; }
+textarea:focus { border-color: #b6f36b; box-shadow: 0 0 0 3px #b6f36b22; }
+textarea::placeholder { color: #738197; }
+.inline-edit-form { display: grid; width: 100%; gap: 9px; }
+.inline-edit-form input { min-width: 0; }
+.inline-actions, .managed-actions { display: flex; align-items: center; gap: 8px; }
+.edit-button, .save-small, .cancel-small { border: 1px solid #52647d; background: transparent; color: #dce3ed; border-radius: 8px; padding: 8px 11px; font-size: 11px; }
+.save-small { color: #101827; border-color: #b6f36b; background: #b6f36b; font-weight: 800; }
+.cancel-small { color: #9eabbc; }
+@media (max-width: 520px) {
+  .managed-link { align-items: flex-start; }
+  .managed-actions { flex-direction: column; align-items: stretch; }
+}
