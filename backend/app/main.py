@@ -97,6 +97,24 @@ class LinkCreate(BaseModel):
         return value
 
 
+class CreatorProfileUpdate(BaseModel):
+    display_name: str = Field(min_length=1, max_length=100)
+    bio: str = Field(default="", max_length=500)
+
+    @field_validator("display_name")
+    @classmethod
+    def normalize_display_name(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Display name cannot be empty")
+        return normalized
+
+    @field_validator("bio")
+    @classmethod
+    def normalize_bio(cls, value: str) -> str:
+        return value.strip()
+
+
 class LinkRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -234,6 +252,23 @@ def publish_creator(
 ):
     require_owner(creator, username)
     creator.is_published = True
+    db.commit()
+    refreshed = db.scalar(
+        select(Creator).options(selectinload(Creator.links)).where(Creator.id == creator.id)
+    )
+    return creator_to_response(refreshed)
+
+
+@app.patch("/api/v1/creators/{username}", response_model=CreatorRead)
+def update_creator_profile(
+    username: str,
+    payload: CreatorProfileUpdate,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    require_owner(creator, username)
+    creator.display_name = payload.display_name
+    creator.bio = payload.bio
     db.commit()
     refreshed = db.scalar(
         select(Creator).options(selectinload(Creator.links)).where(Creator.id == creator.id)
