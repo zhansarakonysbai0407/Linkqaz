@@ -12,7 +12,8 @@ LinkQaz helps creators build a public mini-site, manage links, understand clicks
 - Public link redirect and click tracking: `GET /r/{link_id}`
 - Private creator analytics: `GET /api/v1/analytics`
 - AI bio generation through an authenticated OpenAI-compatible API endpoint
-- Public collaboration/contact form with owner-only lead inbox and status tracking\n- Optional Telegram bot notifications for new leads
+- Public collaboration/contact form with owner-only lead inbox and status tracking
+- Optional Telegram bot notifications for new leads
 
 ## Architecture
 
@@ -32,7 +33,8 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-alembic upgrade head\nuvicorn app.main:app --reload
+alembic upgrade head
+uvicorn app.main:app --reload
 ```
 
 The API is available at http://localhost:8000 and Swagger UI at http://localhost:8000/docs.
@@ -83,7 +85,11 @@ Published creator pages are available in the React app at `/u/{username}`. The p
 | PATCH | `/api/v1/creators/{username}/publish` | Publish creator page (owner only) |
 | GET | `/api/v1/creators/{username}` | Read a published public page |
 | GET | `/r/{link_id}` | Track a click and redirect to the destination |
-| GET | `/api/v1/analytics` | Read the authenticated creator's click summary |\n| POST | `/api/v1/creators/{username}/leads` | Submit a public collaboration request |\n| GET | `/api/v1/leads` | List the authenticated creator's leads |\n| PATCH | `/api/v1/leads/{lead_id}` | Update a lead status (`new`, `contacted`, `closed`) |
+| GET | `/api/v1/analytics` | Read the authenticated creator's click summary |
+| POST | `/api/v1/ai/generate-bio` | Generate an editable AI bio draft (owner only) |
+| POST | `/api/v1/creators/{username}/leads` | Submit a public collaboration request |
+| GET | `/api/v1/leads` | List the authenticated creator's leads |
+| PATCH | `/api/v1/leads/{lead_id}` | Update a lead status (`new`, `contacted`, `closed`) |
 | PATCH | `/api/v1/links/{link_id}` | Update own link |
 | DELETE | `/api/v1/links/{link_id}` | Delete own link |
 
