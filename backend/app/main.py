@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session, selectinload
 
 from .database import Base, Creator, CreatorLink, engine, get_db
@@ -32,6 +32,13 @@ bearer_scheme = HTTPBearer(auto_error=False)
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
+    # create_all does not add columns to existing tables; keep existing MVP databases compatible.
+    creator_link_columns = {column["name"] for column in inspect(engine).get_columns("creator_links")}
+    if "click_count" not in creator_link_columns:
+        with engine.begin() as connection:
+            connection.execute(
+                text("ALTER TABLE creator_links ADD COLUMN click_count INTEGER NOT NULL DEFAULT 0")
+            )
     yield
 
 
