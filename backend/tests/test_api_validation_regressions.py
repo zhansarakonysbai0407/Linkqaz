@@ -1,10 +1,18 @@
-import pytest\nfrom sqlalchemy import func, select
+import pytest
+from sqlalchemy import func, select
 
 from app.database import Base, Creator
-from test_api import TestingSessionLocal, client, test_engine
+from test_api import TestingSessionLocal, client, test_engine, register_user
 
 
-@pytest.fixture(autouse=True)\ndef reset_validation_database():\n    Base.metadata.drop_all(bind=test_engine)\n    Base.metadata.create_all(bind=test_engine)\n    yield\n\n\ndef _creator_count() -> int:
+@pytest.fixture(autouse=True)
+def reset_validation_database():
+    Base.metadata.drop_all(bind=test_engine)
+    Base.metadata.create_all(bind=test_engine)
+    yield
+
+
+def _creator_count() -> int:
     with TestingSessionLocal() as db:
         return db.scalar(select(func.count()).select_from(Creator))
 
@@ -47,8 +55,6 @@ def test_registration_malformed_email_returns_validation_error_without_writing()
 
 
 def test_analytics_rejects_malformed_dates_with_stable_validation_shape():
-    from test_api import register_user
-
     token = register_user()
     response = client.get(
         "/api/v1/analytics",
@@ -60,8 +66,6 @@ def test_analytics_rejects_malformed_dates_with_stable_validation_shape():
 
 
 def test_analytics_rejects_reversed_date_range_without_server_error():
-    from tests.test_api import register_user
-
     token = register_user()
     response = client.get(
         "/api/v1/analytics",
