@@ -164,6 +164,24 @@ function DashboardApp() {
     finally { setBusy(false); }
   }
 
+  async function reorderLinks(linkId, direction) {
+    const currentIds = creator.links.map(item => item.id);
+    const index = currentIds.indexOf(linkId);
+    const targetIndex = index + direction;
+    if (index < 0 || targetIndex < 0 || targetIndex >= currentIds.length) return;
+    [currentIds[index], currentIds[targetIndex]] = [currentIds[targetIndex], currentIds[index]];
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const updated = await api(`/api/v1/creators/${creator.username}/links/reorder`, {
+        method: "PATCH",
+        body: JSON.stringify({ link_ids: currentIds }),
+      }, token);
+      setCreator(updated);
+      setNotice("Link order saved.");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
   async function publishPage() {
     setBusy(true); setError(""); setNotice("");
     try {
@@ -278,6 +296,8 @@ function DashboardApp() {
                     <>
                       <div><strong>{item.title}</strong><a href={item.url} target="_blank" rel="noreferrer">{item.url}</a></div>
                       <div className="managed-actions">
+                        <button className="order-button" onClick={() => reorderLinks(item.id, -1)} disabled={busy || creator.links[0]?.id === item.id} aria-label={`Move ${item.title} up`}>↑</button>
+                        <button className="order-button" onClick={() => reorderLinks(item.id, 1)} disabled={busy || creator.links[creator.links.length - 1]?.id === item.id} aria-label={`Move ${item.title} down`}>↓</button>
                         <button className="edit-button" onClick={() => setEditingLink({ ...item })} disabled={busy}>Edit</button>
                         <button className="remove-button" onClick={() => removeLink(item.id)} disabled={busy} aria-label={`Remove ${item.title}`}>Remove</button>
                       </div>
