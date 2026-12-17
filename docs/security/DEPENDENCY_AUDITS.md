@@ -1,0 +1,33 @@
+# Dependency vulnerability scanning
+
+The GitHub Actions workflow audits both backend and frontend dependencies on each CI run.
+
+## Commands
+
+Backend:
+
+```bash
+cd backend
+python -m pip install --upgrade pip pip-audit
+pip-audit -r requirements.txt
+```
+
+Frontend:
+
+```bash
+cd frontend
+npm install
+npm audit --audit-level=high
+```
+
+## Failure policy
+
+- A known Python dependency vulnerability reported by `pip-audit` fails the audit job.
+- npm vulnerabilities at **high** or **critical** severity fail the audit job; lower-severity findings remain visible in the command output for triage.
+- Review the advisory, affected dependency path, and available fixed version before changing constraints.
+- Update dependency constraints deliberately, rerun backend tests, frontend build, and the audit.
+- Do not suppress an advisory without a documented reason and an owner for follow-up.
+
+## Reproducibility note
+
+The repository currently declares compatible version ranges rather than committing an npm lockfile. The npm audit runs after `npm install` in CI and therefore audits the dependency resolution produced by that install. Committing and maintaining a lockfile is a separate reproducibility improvement.
