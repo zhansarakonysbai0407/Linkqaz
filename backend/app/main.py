@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session, selectinload
 
-from .database import Base, Creator, CreatorLink, engine, get_db
+from .database import Base, Creator, CreatorLink, CreatorLead, engine, get_db
 from .ai_bio import BioProviderError, BioProviderNotConfigured, generate_bio
 
 load_dotenv()
@@ -131,6 +131,36 @@ class LinkRead(BaseModel):
 
 
 
+
+class LeadCreate(BaseModel):
+    visitor_name: str = Field(min_length=1, max_length=100)
+    visitor_email: str = Field(min_length=5, max_length=255)
+    message: str = Field(min_length=10, max_length=2000)
+
+    @field_validator("visitor_name", "message")
+    @classmethod
+    def normalize_lead_text(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("This field cannot be empty")
+        return normalized
+
+    @field_validator("visitor_email")
+    @classmethod
+    def normalize_lead_email(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", normalized):
+            raise ValueError("Enter a valid email address")
+        return normalized
+
+
+class LeadRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    visitor_name: str
+    visitor_email: str
+    message: str
+    created_at: str
 class BioSuggestionRequest(BaseModel):
     description: str = Field(min_length=20, max_length=1000)
 
@@ -292,6 +322,56 @@ def get_creator(username: str, db: Annotated[Session, Depends(get_db)]):
         raise HTTPException(status_code=404, detail="Published creator not found")
     return creator_to_response(creator)
 
+
+@app.post(
+    "/api/v1/creators/{username}/leads",
+    response_model=LeadRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def submit_creator_lead(
+    username: str,
+    payload: LeadCreate,
+    db: Annotated[Session, Depends(get_db)],
+):
+    """Accept a visitor inquiry for a published creator page."""
+    creator = db.scalar(
+        select(Creator).where(
+            Creator.username == username.lower(),
+            Creator.is_published.is_(True),
+        )
+    )
+    if not creator:
+        raise HTTPException(status_code=404, detail="Published creator not found")
+    lead = CreatorLead(
+        creator_id=creator.id,
+        visitor_name=payload.visitor_name,
+        visitor_email=payload.visitor_email,
+        message=payload.message,
+    )
+    db.add(lead)
+    db.commit()
+    db.refresh(lead)
+    return lead
+
+
+@app.get(
+    "/api/v1/creators/{username}/leads",
+    response_model=list[LeadRead],
+)
+def list_creator_leads(
+    username: str,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    """List inquiries visible only to the owning creator."""
+    require_owner(creator, username)
+    return list(
+        db.scalars(
+            select(CreatorLead)
+            .where(CreatorLead.creator_id == creator.id)
+            .order_by(CreatorLead.created_at.desc(), CreatorLead.id.desc())
+        )
+    )
 
 @app.get(
     "/api/v1/creators/{username}/analytics",
