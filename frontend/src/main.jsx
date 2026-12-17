@@ -24,7 +24,7 @@ async function api(path, options = {}, token = "") {
   return response.status === 204 ? null : response.json();
 }
 
-function PublicProfile({ username }) {
+export function PublicProfile({ username }) {
   const [creator, setCreator] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -104,7 +104,7 @@ function PublicProfile({ username }) {
   );
 }
 
-function DashboardApp() {
+export function DashboardApp() {
   const [token, setToken] = useState(() => localStorage.getItem("linkqaz_token") || "");
   const [creator, setCreator] = useState(null);
   const [mode, setMode] = useState("register");
@@ -453,9 +453,13 @@ function DashboardApp() {
   );
 }
 
-function App() {
+export function App() {
   const publicMatch = window.location.pathname.match(/^\/u\/([a-zA-Z0-9_]{3,40})\/?$/);
   return publicMatch ? <PublicProfile username={publicMatch[1]} /> : <DashboardApp />;
 }
 
-createRoot(document.getElementById("root")).render(<App />);
+
+export { api };
+
+const rootElement = document.getElementById("root");
+if (rootElement) createRoot(rootElement).render(<App />);
