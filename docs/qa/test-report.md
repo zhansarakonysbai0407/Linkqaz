@@ -1,0 +1,68 @@
+# LinkQaz — Backend QA Test Report
+
+## 1. Test Overview
+
+**Project:** LinkQaz  
+**Test type:** Backend API automated testing  
+**Testing framework:** Pytest  
+**HTTP testing client:** FastAPI TestClient  
+**Python version:** 3.12.16  
+**Test date:** December 17, 2026
+
+## 2. Test Environment
+
+Tests were executed in a Python virtual environment.
+
+Dependencies were installed using:
+
+```bash
+pip install -r requirements.txt
+```
+
+Test command:
+
+```bash
+python -m pytest tests/ -v
+```
+
+## 3. Test Results
+
+**Total tests:** 5  
+**Passed:** 5  
+**Failed:** 0  
+**Warnings:** 1
+
+| Test | Result |
+|---|---|
+| Registration, login and current creator profile | PASSED |
+| Creator links require owner authentication | PASSED |
+| Duplicate username or email registration is rejected | PASSED |
+| Login with an incorrect password is rejected | PASSED |
+| A creator cannot manage another creator's links | PASSED |
+
+## 4. Warning
+
+One deprecation warning was reported:
+
+`StarletteDeprecationWarning`
+
+The warning concerns the use of `httpx` with `starlette.testclient`.
+
+All five tests passed despite this warning. The compatibility warning should be reviewed in a future dependency update.
+
+## 5. Conclusion
+
+The existing backend automated test suite completed successfully.
+
+All five available tests passed. The results confirm that the tested authentication, registration, and link ownership operations work as expected under the test environment.
+
+This report covers only the existing automated tests. It does not represent complete application security, performance, or production testing.
+
+## 6. Future QA Improvements
+
+- Add tests for public creator profiles.
+- Add tests for publishing and unpublishing profiles.
+- Add tests for link creation, editing, and deletion.
+- Add input validation and error handling tests.
+- Review the Starlette and HTTPX compatibility warning.
+- Add frontend end-to-end tests.
