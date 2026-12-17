@@ -89,7 +89,9 @@ Published creator pages are available in the React app at `/u/{username}`. The p
 | POST | `/api/v1/ai/generate-bio` | Generate an editable AI bio draft (owner only) |
 | POST | `/api/v1/creators/{username}/leads` | Submit a public collaboration request |
 | GET | `/api/v1/leads` | List the authenticated creator's leads |
-| PATCH | `/api/v1/leads/{lead_id}` | Update a lead status (`new`, `contacted`, `closed`) |\n| GET | `/api/v1/creators/{username}/telegram` | Read own Telegram chat setting |\n| PATCH | `/api/v1/creators/{username}/telegram` | Set or clear own Telegram chat destination |
+| PATCH | `/api/v1/leads/{lead_id}` | Update a lead status (`new`, `contacted`, `closed`) |
+| GET | `/api/v1/creators/{username}/telegram` | Read own Telegram chat setting |
+| PATCH | `/api/v1/creators/{username}/telegram` | Set or clear own Telegram chat destination |
 | PATCH | `/api/v1/links/{link_id}` | Update own link |
 | DELETE | `/api/v1/links/{link_id}` | Delete own link |
 
