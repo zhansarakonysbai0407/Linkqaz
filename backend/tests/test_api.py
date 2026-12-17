@@ -270,6 +270,7 @@ def test_creator_analytics_reports_totals_and_top_link():
     body = analytics.json()
     assert body["total_clicks"] == 8
     assert [item["click_count"] for item in body["links"]] == [2, 5, 1]
+    assert [item["title"] for item in body["top_links"]] == ["Instagram", "Portfolio", "Shop"]
     assert body["top_link"]["title"] == "Instagram"
     assert body["top_link"]["click_count"] == 5
 
@@ -281,7 +282,7 @@ def test_creator_analytics_empty_and_requires_owner():
         "/api/v1/creators/creator_one/analytics", headers=headers
     )
     assert empty.status_code == 200
-    assert empty.json() == {"total_clicks": 0, "links": [], "top_link": None}
+    assert empty.json() == {"total_clicks": 0, "links": [], "top_links": [], "top_link": None}
 
     unauthorized = client.get("/api/v1/creators/creator_one/analytics")
     assert unauthorized.status_code == 401
