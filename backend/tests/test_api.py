@@ -264,3 +264,46 @@ def test_analytics_are_private_and_unknown_links_do_not_redirect():
     )
     assert own_analytics.status_code == 200
     assert own_analytics.json() == {"total_clicks": 0, "links": []}
+
+
+
+def test_creator_can_reorder_all_active_links_and_invalid_orders_are_rejected():
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+    link_ids = []
+    for title, url in [
+        ("First", "https://first.example.com"),
+        ("Second", "https://second.example.com"),
+        ("Third", "https://third.example.com"),
+    ]:
+        response = client.post(
+            "/api/v1/creators/creator_one/links",
+            json={"title": title, "url": url, "position": len(link_ids)},
+            headers=headers,
+        )
+        assert response.status_code == 201
+        link_ids.append(response.json()["id"])
+
+    reordered = client.patch(
+        "/api/v1/creators/creator_one/links/reorder",
+        json={"link_ids": [link_ids[2], link_ids[0], link_ids[1]]},
+        headers=headers,
+    )
+    assert reordered.status_code == 200
+    assert [item["id"] for item in reordered.json()["links"]] == [
+        link_ids[2], link_ids[0], link_ids[1]
+    ]
+
+    duplicate = client.patch(
+        "/api/v1/creators/creator_one/links/reorder",
+        json={"link_ids": [link_ids[0], link_ids[0], link_ids[2]]},
+        headers=headers,
+    )
+    assert duplicate.status_code == 422
+
+    incomplete = client.patch(
+        "/api/v1/creators/creator_one/links/reorder",
+        json={"link_ids": [link_ids[0]]},
+        headers=headers,
+    )
+    assert incomplete.status_code == 422
