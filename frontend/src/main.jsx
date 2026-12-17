@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import QRCode from "qrcode";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
@@ -26,6 +27,7 @@ async function api(path, options = {}, token = "") {
 
 export function PublicProfile({ username }) {
   const [creator, setCreator] = useState(null);
+  const [qrCodeUrl, setQrCodeUrl] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [leadForm, setLeadForm] = useState({ name: "", email: "", message: "", website: "" });
@@ -348,6 +350,28 @@ export function DashboardApp() {
     finally { setBusy(false); }
   }
 
+  async function generateQrCode() {
+    if (!creator?.is_published) {
+      setError("Publish your creator page before generating its QR code.");
+      return;
+    }
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const publicUrl = window.location.origin + "/u/" + encodeURIComponent(creator.username);
+      const dataUrl = await QRCode.toDataURL(publicUrl, {
+        width: 512,
+        margin: 2,
+        errorCorrectionLevel: "H",
+      });
+      setQrCodeUrl(dataUrl);
+      setNotice("QR code generated for your public page.");
+    } catch (err) {
+      setError("Could not generate the QR code. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function publishPage() {
     setBusy(true); setError(""); setNotice("");
     try {
@@ -426,6 +450,11 @@ export function DashboardApp() {
               <p className="muted">Your public username is <strong>@{creator.username}</strong>.</p>
               {creator.is_published ? <a className="public-link" href={`/u/${creator.username}`} target="_blank" rel="noreferrer">View your public page ↗</a> : <button className="cta" onClick={publishPage} disabled={busy}>Publish page ↗</button>}
               <p className="fine-print">Your public page: /u/{creator.username}</p>
+              <button type="button" className="save-small" onClick={generateQrCode} disabled={busy || !creator.is_published}>Generate QR code</button>
+              {qrCodeUrl && <div className="qr-code-preview">
+                <img src={qrCodeUrl} alt="QR code for your public creator page" />
+                <a className="public-link" href={qrCodeUrl} download={`linkqaz-${creator.username}-qr.png`}>Download QR code</a>
+              </div>}
             </section>
             <section className="panel analytics-panel">
               <div className="panel-title"><h2>Link performance</h2><span>{analyticsFromDate || analyticsToDate ? "Filtered range" : "All time"}</span></div>
