@@ -1,8 +1,9 @@
 import os
 from collections.abc import Generator
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, create_engine
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
+from datetime import datetime, timezone
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./linkqaz.db")
 connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
@@ -48,3 +49,16 @@ def get_db() -> Generator:
         yield db
     finally:
         db.close()
+
+
+
+class LinkClick(Base):
+    __tablename__ = "link_clicks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    link_id: Mapped[int] = mapped_column(
+        ForeignKey("creator_links.id", ondelete="CASCADE"), index=True
+    )
+    clicked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True
+    )
