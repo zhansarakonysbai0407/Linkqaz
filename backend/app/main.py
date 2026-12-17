@@ -138,6 +138,7 @@ class LinkAnalyticsRead(BaseModel):
 class CreatorAnalyticsRead(BaseModel):
     total_clicks: int
     links: list[LinkAnalyticsRead]
+    top_links: list[LinkAnalyticsRead]
     top_link: LinkAnalyticsRead | None
 
 class CreatorRead(BaseModel):
@@ -284,10 +285,12 @@ def get_creator_analytics(
         LinkAnalyticsRead(id=link.id, title=link.title, click_count=link.click_count)
         for link in links
     ]
-    top_link = max(analytics_links, key=lambda item: item.click_count, default=None)
+    top_links = sorted(analytics_links, key=lambda item: -item.click_count)
+    top_link = top_links[0] if top_links else None
     return CreatorAnalyticsRead(
         total_clicks=sum(item.click_count for item in analytics_links),
         links=analytics_links,
+        top_links=top_links,
         top_link=top_link,
     )
 
