@@ -30,6 +30,7 @@ function DashboardApp() {
   const [auth, setAuth] = useState({ email: "", password: "", username: "", display_name: "" });
   const [link, setLink] = useState({ title: "", url: "" });
   const [profileForm, setProfileForm] = useState({ display_name: "", bio: "" });
+  const [analytics, setAnalytics] = useState(null);
 
   useEffect(() => {
     if (!token) return;
@@ -40,6 +41,13 @@ function DashboardApp() {
         setToken("");
       });
   }, [token]);
+
+  useEffect(() => {
+    if (!creator || !token) { setAnalytics(null); return; }
+    api(`/api/v1/creators/${creator.username}/analytics`, {}, token)
+      .then(setAnalytics)
+      .catch(() => setAnalytics(null));
+  }, [creator?.id, creator?.username, token]);
 
   useEffect(() => {
     if (creator) {
@@ -180,6 +188,27 @@ function DashboardApp() {
             <div className={creator.is_published ? "status live" : "status"}>{creator.is_published ? "● Page is public" : "○ Draft page"}</div>
           </div>
           <div className="dashboard-grid">
+            <section className="panel analytics-panel">
+              <h2>Page analytics</h2>
+              <div className="analytics-total">
+                <strong>{analytics ? analytics.total_clicks : "—"}</strong>
+                <span>Total link clicks</span>
+              </div>
+              {!analytics ? <p className="muted">Analytics are loading or temporarily unavailable.</p> : analytics.links.length === 0 ? (
+                <p className="muted">Add a link to start tracking visits.</p>
+              ) : (
+                <>
+                  {analytics.top_link && <p className="analytics-highlight">Top link: <strong>{analytics.top_link.title}</strong> · {analytics.top_link.click_count} clicks</p>}
+                  <div className="analytics-list">
+                    {analytics.links.map(item => (
+                      <div className="analytics-row" key={item.id}>
+                        <span>{item.title}</span><strong>{item.click_count}</strong>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </section>
             <section className="panel">
               <h2>Your page</h2>
               <p className="muted">Your public username is <strong>@{creator.username}</strong>.</p>
