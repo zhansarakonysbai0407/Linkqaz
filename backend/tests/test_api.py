@@ -307,3 +307,63 @@ def test_creator_can_reorder_all_active_links_and_invalid_orders_are_rejected():
         headers=headers,
     )
     assert incomplete.status_code == 422
+
+
+def test_health_endpoint_returns_liveness_status():
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "service": "linkqaz-api"}
+
+
+def test_readiness_endpoint_returns_ready_when_database_is_available():
+    response = client.get("/ready")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ready", "service": "linkqaz-api"}
+
+
+def test_readiness_endpoint_returns_503_without_leaking_database_errors():
+    from sqlalchemy.exc import SQLAlchemyError
+
+    class BrokenDatabase:
+        def execute(self, statement):
+            raise SQLAlchemyError("private connection details")
+
+    def failing_database():
+        yield BrokenDatabase()
+
+    app.dependency_overrides[get_db] = failing_database
+    try:
+        response = client.get("/ready")
+    finally:
+        app.dependency_overrides[get_db] = override_get_db
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Database is not ready"}
+
+
+def test_link_input_is_trimmed_and_blank_titles_are_rejected():
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+
+    created = client.post(
+        "/api/v1/creators/creator_one/links",
+        json={"title": "  Portfolio  ", "url": "  https://example.com/path  ", "position": 0},
+        headers=headers,
+    )
+    assert created.status_code == 201
+    assert created.json()["title"] == "Portfolio"
+    assert created.json()["url"] == "https://example.com/path"
+
+    blank_title = client.post(
+        "/api/v1/creators/creator_one/links",
+        json={"title": "   ", "url": "https://example.com", "position": 1},
+        headers=headers,
+    )
+    assert blank_title.status_code == 422
+
+    invalid_url = client.post(
+        "/api/v1/creators/creator_one/links",
+        json={"title": "Invalid", "url": "javascript:alert(1)", "position": 1},
+        headers=headers,
+    )
+    assert invalid_url.status_code == 422
