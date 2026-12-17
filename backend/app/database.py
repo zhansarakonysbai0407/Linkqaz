@@ -26,6 +26,7 @@ class Creator(Base):
     display_name: Mapped[str] = mapped_column(String(100))
     bio: Mapped[str] = mapped_column(String(500), default="")
     is_published: Mapped[bool] = mapped_column(Boolean, default=False)
+    telegram_chat_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     links: Mapped[list["CreatorLink"]] = relationship(
         back_populates="creator", cascade="all, delete-orphan"
     )
