@@ -17,6 +17,7 @@ from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session, selectinload
 
 from .database import Base, Creator, CreatorLink, engine, get_db
+from .ai_bio import BioProviderError, BioProviderNotConfigured, generate_bio
 
 load_dotenv()
 JWT_SECRET = os.getenv("JWT_SECRET")
@@ -129,6 +130,21 @@ class LinkRead(BaseModel):
     click_count: int
 
 
+
+class BioSuggestionRequest(BaseModel):
+    description: str = Field(min_length=20, max_length=1000)
+
+    @field_validator("description")
+    @classmethod
+    def normalize_description(cls, value: str) -> str:
+        normalized = value.strip()
+        if len(normalized) < 20:
+            raise ValueError("Please provide at least 20 characters of creator context")
+        return normalized
+
+
+class BioSuggestionResponse(BaseModel):
+    suggested_bio: str
 class LinkAnalyticsRead(BaseModel):
     id: int
     title: str
@@ -200,6 +216,23 @@ def require_owner(creator: Creator, username: str) -> None:
     if creator.username != username.lower():
         raise HTTPException(status_code=403, detail="You can only manage your own creator page")
 
+
+@app.post(
+    "/api/v1/creators/bio-suggestion",
+    response_model=BioSuggestionResponse,
+)
+def create_bio_suggestion(
+    payload: BioSuggestionRequest,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+):
+    """Generate a bio draft without persisting it to the creator profile."""
+    try:
+        suggestion = generate_bio(payload.description)
+    except BioProviderNotConfigured:
+        raise HTTPException(status_code=503, detail="AI bio generation is not configured")
+    except BioProviderError:
+        raise HTTPException(status_code=502, detail="AI bio provider is temporarily unavailable")
+    return BioSuggestionResponse(suggested_bio=suggestion)
 
 @app.get("/health", tags=["operations"])
 def health() -> dict[str, str]:
