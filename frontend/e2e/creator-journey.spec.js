@@ -32,7 +32,7 @@ test("creator can register, sign in, publish a page, track a click, and receive 
   await expect(page.getByText("Your creator page is now public.")).toBeVisible();
 
   // Verify the public page and tracked outbound redirect in a real browser.
-  await page.route("https://example.com/portfolio", (route) =>
+  await page.context().route("https://example.com/portfolio", (route) =>
     route.fulfill({
       status: 200,
       contentType: "text/html",
