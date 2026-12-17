@@ -1048,3 +1048,45 @@ def test_link_category_rejects_overlong_value():
         headers={"Authorization": f"Bearer {token}"},
     )
     assert response.status_code == 422
+
+
+def test_creator_can_rename_all_owned_links_in_a_category():
+    owner_token = register_user(email="rename-owner@example.com", username="rename_owner")
+    other_token = register_user(email="rename-other@example.com", username="rename_other")
+    owner_headers = {"Authorization": f"Bearer {owner_token}"}
+    other_headers = {"Authorization": f"Bearer {other_token}"}
+    for username, headers, title in [
+        ("rename_owner", owner_headers, "Portfolio"),
+        ("rename_owner", owner_headers, "Case study"),
+        ("rename_other", other_headers, "Private link"),
+    ]:
+        response = client.post(
+            f"/api/v1/creators/{username}/links",
+            json={"title": title, "url": "https://example.com/" + title.lower().replace(" ", "-"), "category": "Work"},
+            headers=headers,
+        )
+        assert response.status_code == 201
+
+    renamed = client.patch(
+        "/api/v1/creators/rename_owner/categories/rename",
+        json={"old_category": " Work ", "new_category": "Projects"},
+        headers=owner_headers,
+    )
+    assert renamed.status_code == 200
+    assert renamed.json() == {"updated_links": 2, "category": "Projects"}
+
+    owner_page = client.get("/api/v1/creators/rename_owner")
+    other_page = client.get("/api/v1/creators/rename_other")
+    assert [item["category"] for item in owner_page.json()["links"]] == ["Projects", "Projects"]
+    assert other_page.json()["links"][0]["category"] == "Work"
+
+
+def test_creator_cannot_rename_another_creators_categories():
+    owner_token = register_user(email="rename-a@example.com", username="rename_a")
+    other_token = register_user(email="rename-b@example.com", username="rename_b")
+    response = client.patch(
+        "/api/v1/creators/rename_b/categories/rename",
+        json={"old_category": "Work", "new_category": "Projects"},
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert response.status_code == 403
