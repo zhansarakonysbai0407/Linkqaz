@@ -102,3 +102,44 @@ describe("DashboardApp", () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
   });
 });
+
+
+  it("requires the exact username and password before deleting an account", async () => {
+    localStorage.setItem("linkqaz_token", "creator-token");
+    fetch
+      .mockResolvedValueOnce(jsonResponse(creator))
+      .mockResolvedValueOnce(jsonResponse({ total_clicks: 0, links: [] }))
+      .mockResolvedValueOnce(jsonResponse([]))
+      .mockResolvedValueOnce(jsonResponse({ chat_id: "" }))
+      .mockResolvedValueOnce({ ok: true, status: 204 });
+
+    render(<DashboardApp />);
+    expect(await screen.findByRole("heading", { name: "Account & privacy" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
+    expect(screen.getByText(/This permanently deletes your profile/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Confirm username for account deletion"), {
+      target: { value: "another_username" },
+    });
+    fireEvent.change(screen.getByLabelText("Password to confirm account deletion"), {
+      target: { value: "correct-horse-battery" },
+    });
+    expect(screen.getByRole("button", { name: "Permanently delete account" })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText("Confirm username for account deletion"), {
+      target: { value: "test_creator" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Permanently delete account" }));
+
+    await waitFor(() => expect(fetch).toHaveBeenLastCalledWith(
+      "http://localhost:8000/api/v1/account",
+      expect.objectContaining({
+        method: "DELETE",
+        body: JSON.stringify({ password: "correct-horse-battery" }),
+      }),
+    ));
+    expect(await screen.findByRole("status")).toHaveTextContent("permanently deleted");
+    expect(localStorage.getItem("linkqaz_token")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Join LinkQaz" })).toBeInTheDocument();
+  });
