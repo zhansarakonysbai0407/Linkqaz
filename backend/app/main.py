@@ -1,6 +1,10 @@
 import os
 import re
+import time
+from collections import deque
 from contextlib import asynccontextmanager
+from math import ceil
+from threading import Lock
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 from urllib.parse import urlparse
@@ -8,14 +12,17 @@ from urllib.parse import urlparse
 import jwt
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session, selectinload
 
-from .database import Base, Creator, CreatorLink, engine, get_db
+from .database import Base, Creator, CreatorLink, CreatorLead, CreatorTelegramSettings, engine, get_db
+from .ai_bio import BioProviderError, BioProviderNotConfigured, generate_bio
+from .telegram import TelegramDeliveryError, TelegramNotConfigured, send_telegram_notification
 
 load_dotenv()
 JWT_SECRET = os.getenv("JWT_SECRET")
@@ -31,6 +38,13 @@ bearer_scheme = HTTPBearer(auto_error=False)
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
+    # create_all does not add columns to existing tables; keep existing MVP databases compatible.
+    creator_link_columns = {column["name"] for column in inspect(engine).get_columns("creator_links")}
+    if "click_count" not in creator_link_columns:
+        with engine.begin() as connection:
+            connection.execute(
+                text("ALTER TABLE creator_links ADD COLUMN click_count INTEGER NOT NULL DEFAULT 0")
+            )
     yield
 
 
@@ -89,6 +103,28 @@ class LinkCreate(BaseModel):
         return value
 
 
+class LinkOrderUpdate(BaseModel):
+    link_ids: list[int] = Field(max_length=100)
+
+
+class CreatorProfileUpdate(BaseModel):
+    display_name: str = Field(min_length=1, max_length=100)
+    bio: str = Field(default="", max_length=500)
+
+    @field_validator("display_name")
+    @classmethod
+    def normalize_display_name(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Display name cannot be empty")
+        return normalized
+
+    @field_validator("bio")
+    @classmethod
+    def normalize_bio(cls, value: str) -> str:
+        return value.strip()
+
+
 class LinkRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -96,7 +132,80 @@ class LinkRead(BaseModel):
     url: str
     position: int
     is_active: bool
+    click_count: int
 
+
+
+
+class LeadCreate(BaseModel):
+    visitor_name: str = Field(min_length=1, max_length=100)
+    visitor_email: str = Field(min_length=5, max_length=255)
+    message: str = Field(min_length=10, max_length=2000)
+
+    @field_validator("visitor_name", "message")
+    @classmethod
+    def normalize_lead_text(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("This field cannot be empty")
+        return normalized
+
+    @field_validator("visitor_email")
+    @classmethod
+    def normalize_lead_email(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", normalized):
+            raise ValueError("Enter a valid email address")
+        return normalized
+
+
+class LeadRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    visitor_name: str
+    visitor_email: str
+    message: str
+    created_at: str
+
+class TelegramSettingsUpdate(BaseModel):
+    chat_id: str = Field(min_length=5, max_length=64)
+
+    @field_validator("chat_id")
+    @classmethod
+    def validate_chat_id(cls, value: str) -> str:
+        normalized = value.strip()
+        if not re.fullmatch(r"(?:-?\d{5,20}|@[A-Za-z0-9_]{5,32})", normalized):
+            raise ValueError("Enter a numeric Telegram chat ID or @channel username")
+        return normalized
+
+
+class TelegramSettingsRead(BaseModel):
+    configured: bool
+class BioSuggestionRequest(BaseModel):
+    description: str = Field(min_length=20, max_length=1000)
+
+    @field_validator("description")
+    @classmethod
+    def normalize_description(cls, value: str) -> str:
+        normalized = value.strip()
+        if len(normalized) < 20:
+            raise ValueError("Please provide at least 20 characters of creator context")
+        return normalized
+
+
+class BioSuggestionResponse(BaseModel):
+    suggested_bio: str
+class LinkAnalyticsRead(BaseModel):
+    id: int
+    title: str
+    click_count: int
+
+
+class CreatorAnalyticsRead(BaseModel):
+    total_clicks: int
+    links: list[LinkAnalyticsRead]
+    top_links: list[LinkAnalyticsRead]
+    top_link: LinkAnalyticsRead | None
 
 class CreatorRead(BaseModel):
     id: int
@@ -158,6 +267,67 @@ def require_owner(creator: Creator, username: str) -> None:
         raise HTTPException(status_code=403, detail="You can only manage your own creator page")
 
 
+@app.post(
+    "/api/v1/creators/bio-suggestion",
+    response_model=BioSuggestionResponse,
+)
+def create_bio_suggestion(
+    payload: BioSuggestionRequest,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+):
+    """Generate a bio draft without persisting it to the creator profile."""
+    try:
+        suggestion = generate_bio(payload.description)
+    except BioProviderNotConfigured:
+        raise HTTPException(status_code=503, detail="AI bio generation is not configured")
+    except BioProviderError:
+        raise HTTPException(status_code=502, detail="AI bio provider is temporarily unavailable")
+    return BioSuggestionResponse(suggested_bio=suggestion)
+
+
+_rate_limit_buckets: dict[tuple[str, str], deque[float]] = {}
+_rate_limit_lock = Lock()
+
+
+def consume_rate_limit(bucket: str, client_ip: str, limit: int, window: int) -> int | None:
+    now = time.monotonic()
+    key = (bucket, client_ip)
+    with _rate_limit_lock:
+        timestamps = _rate_limit_buckets.setdefault(key, deque())
+        while timestamps and timestamps[0] <= now - window:
+            timestamps.popleft()
+        if len(timestamps) >= limit:
+            return max(1, ceil(window - (now - timestamps[0])))
+        timestamps.append(now)
+    return None
+
+
+@app.middleware("http")
+async def apply_rate_limits(request, call_next):
+    path = request.url.path
+    if request.method == "POST" and path in {
+        "/api/v1/auth/register",
+        "/api/v1/auth/login",
+    }:
+        bucket = "auth"
+        limit = int(os.getenv("AUTH_RATE_LIMIT", "60"))
+        window = int(os.getenv("AUTH_RATE_WINDOW_SECONDS", "60"))
+    elif request.method == "POST" and re.fullmatch(r"/api/v1/creators/[^/]+/leads", path):
+        bucket = "lead"
+        limit = int(os.getenv("LEAD_RATE_LIMIT", "10"))
+        window = int(os.getenv("LEAD_RATE_WINDOW_SECONDS", "60"))
+    else:
+        return await call_next(request)
+    client_ip = request.client.host if request.client else "unknown"
+    retry_after = consume_rate_limit(bucket, client_ip, max(1, limit), max(1, window))
+    if retry_after is not None:
+        return JSONResponse(
+            status_code=429,
+            content={"detail": "Too many requests. Please try again later."},
+            headers={"Retry-After": str(retry_after)},
+        )
+    return await call_next(request)
+
 @app.get("/health", tags=["operations"])
 def health() -> dict[str, str]:
     return {"status": "ok", "service": "linkqaz-api"}
@@ -217,6 +387,159 @@ def get_creator(username: str, db: Annotated[Session, Depends(get_db)]):
     return creator_to_response(creator)
 
 
+@app.get(
+    "/api/v1/creators/{username}/telegram",
+    response_model=TelegramSettingsRead,
+)
+def get_telegram_settings(
+    username: str,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    require_owner(creator, username)
+    configured = db.scalar(
+        select(CreatorTelegramSettings.id).where(CreatorTelegramSettings.creator_id == creator.id)
+    ) is not None
+    return TelegramSettingsRead(configured=configured)
+
+
+@app.put(
+    "/api/v1/creators/{username}/telegram",
+    response_model=TelegramSettingsRead,
+)
+def update_telegram_settings(
+    username: str,
+    payload: TelegramSettingsUpdate,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    require_owner(creator, username)
+    settings = db.scalar(
+        select(CreatorTelegramSettings).where(CreatorTelegramSettings.creator_id == creator.id)
+    )
+    if settings:
+        settings.chat_id = payload.chat_id
+    else:
+        db.add(CreatorTelegramSettings(creator_id=creator.id, chat_id=payload.chat_id))
+    db.commit()
+    return TelegramSettingsRead(configured=True)
+
+
+@app.delete(
+    "/api/v1/creators/{username}/telegram",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_telegram_settings(
+    username: str,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    require_owner(creator, username)
+    settings = db.scalar(
+        select(CreatorTelegramSettings).where(CreatorTelegramSettings.creator_id == creator.id)
+    )
+    if settings:
+        db.delete(settings)
+        db.commit()
+
+@app.post(
+    "/api/v1/creators/{username}/leads",
+    response_model=LeadRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def submit_creator_lead(
+    username: str,
+    payload: LeadCreate,
+    db: Annotated[Session, Depends(get_db)],
+):
+    """Accept a visitor inquiry for a published creator page."""
+    creator = db.scalar(
+        select(Creator).where(
+            Creator.username == username.lower(),
+            Creator.is_published.is_(True),
+        )
+    )
+    if not creator:
+        raise HTTPException(status_code=404, detail="Published creator not found")
+    lead = CreatorLead(
+        creator_id=creator.id,
+        visitor_name=payload.visitor_name,
+        visitor_email=payload.visitor_email,
+        message=payload.message,
+    )
+    db.add(lead)
+    db.commit()
+    db.refresh(lead)
+    telegram_settings = db.scalar(
+        select(CreatorTelegramSettings).where(CreatorTelegramSettings.creator_id == creator.id)
+    )
+    if telegram_settings:
+        try:
+            send_telegram_notification(
+                telegram_settings.chat_id,
+                lead.visitor_name,
+                lead.visitor_email,
+                lead.message,
+            )
+        except (TelegramNotConfigured, TelegramDeliveryError):
+            # The lead is already committed; notification failure must not discard it.
+            pass
+    return lead
+
+
+@app.get(
+    "/api/v1/creators/{username}/leads",
+    response_model=list[LeadRead],
+)
+def list_creator_leads(
+    username: str,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    """List inquiries visible only to the owning creator."""
+    require_owner(creator, username)
+    return list(
+        db.scalars(
+            select(CreatorLead)
+            .where(CreatorLead.creator_id == creator.id)
+            .order_by(CreatorLead.created_at.desc(), CreatorLead.id.desc())
+        )
+    )
+
+@app.get(
+    "/api/v1/creators/{username}/analytics",
+    response_model=CreatorAnalyticsRead,
+)
+def get_creator_analytics(
+    username: str,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    """Return click totals for the authenticated creator active links."""
+    require_owner(creator, username)
+    links = list(
+        db.scalars(
+            select(CreatorLink)
+            .where(
+                CreatorLink.creator_id == creator.id,
+                CreatorLink.is_active.is_(True),
+            )
+            .order_by(CreatorLink.position, CreatorLink.id)
+        )
+    )
+    analytics_links = [
+        LinkAnalyticsRead(id=link.id, title=link.title, click_count=link.click_count)
+        for link in links
+    ]
+    top_links = sorted(analytics_links, key=lambda item: -item.click_count)
+    top_link = top_links[0] if top_links else None
+    return CreatorAnalyticsRead(
+        total_clicks=sum(item.click_count for item in analytics_links),
+        links=analytics_links,
+        top_links=top_links,
+        top_link=top_link,
+    )
+
 @app.patch("/api/v1/creators/{username}/publish", response_model=CreatorRead)
 def publish_creator(
     username: str,
@@ -225,6 +548,23 @@ def publish_creator(
 ):
     require_owner(creator, username)
     creator.is_published = True
+    db.commit()
+    refreshed = db.scalar(
+        select(Creator).options(selectinload(Creator.links)).where(Creator.id == creator.id)
+    )
+    return creator_to_response(refreshed)
+
+
+@app.patch("/api/v1/creators/{username}", response_model=CreatorRead)
+def update_creator_profile(
+    username: str,
+    payload: CreatorProfileUpdate,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    require_owner(creator, username)
+    creator.display_name = payload.display_name
+    creator.bio = payload.bio
     db.commit()
     refreshed = db.scalar(
         select(Creator).options(selectinload(Creator.links)).where(Creator.id == creator.id)
@@ -254,6 +594,39 @@ def add_link(
     db.commit()
     db.refresh(link)
     return link
+
+
+@app.patch("/api/v1/creators/{username}/links/order", response_model=CreatorRead)
+def reorder_creator_links(
+    username: str,
+    payload: LinkOrderUpdate,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    require_owner(creator, username)
+    active_links = list(
+        db.scalars(
+            select(CreatorLink).where(
+                CreatorLink.creator_id == creator.id,
+                CreatorLink.is_active.is_(True),
+            )
+        )
+    )
+    current_ids = {link.id for link in active_links}
+    requested_ids = payload.link_ids
+    if len(requested_ids) != len(set(requested_ids)) or set(requested_ids) != current_ids:
+        raise HTTPException(
+            status_code=422,
+            detail="link_ids must contain every active link exactly once",
+        )
+    links_by_id = {link.id: link for link in active_links}
+    for position, link_id in enumerate(requested_ids):
+        links_by_id[link_id].position = position
+    db.commit()
+    refreshed = db.scalar(
+        select(Creator).options(selectinload(Creator.links)).where(Creator.id == creator.id)
+    )
+    return creator_to_response(refreshed)
 
 
 @app.patch("/api/v1/links/{link_id}", response_model=LinkRead)
@@ -289,3 +662,16 @@ def delete_link(
         raise HTTPException(status_code=403, detail="You cannot delete another creator's link")
     db.delete(link)
     db.commit()
+
+
+
+@app.get("/api/v1/links/{link_id}/redirect", include_in_schema=True)
+def track_link_click(link_id: int, db: Annotated[Session, Depends(get_db)]):
+    """Count a public link visit and redirect the visitor to its destination."""
+    link = db.get(CreatorLink, link_id)
+    if not link or not link.is_active:
+        raise HTTPException(status_code=404, detail="Link not found")
+    link.click_count += 1
+    destination = link.url
+    db.commit()
+    return RedirectResponse(url=destination, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
