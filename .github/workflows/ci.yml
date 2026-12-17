@@ -86,6 +86,9 @@ jobs:
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm install
+      - name: Run frontend component tests
+        working-directory: frontend
+        run: npm run test:unit
       - name: Build frontend
         working-directory: frontend
         run: npm run build
