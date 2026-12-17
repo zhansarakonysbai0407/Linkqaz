@@ -6,7 +6,11 @@ const creator = {
   display_name: "Route Demo",
   bio: "A creator profile for route smoke tests.",
   is_published: true,
-  links: [{ id: 702, title: "Portfolio", url: "https://example.com/portfolio", position: 0 }],
+  links: [
+    { id: 702, title: "Portfolio", url: "https://example.com/portfolio", category: "Work", position: 0 },
+    { id: 703, title: "LinkedIn", url: "https://linkedin.com/in/example", category: "Social", position: 1 },
+    { id: 704, title: "Personal site", url: "https://example.com", category: null, position: 2 },
+  ],
 };
 
 test("registration and sign-in modes render on the account route", async ({ page }) => {
@@ -65,7 +69,12 @@ test("authenticated dashboard and public creator route render without blank page
 
   await page.goto("/u/route_demo");
   await expect(page.getByRole("heading", { name: "Route Demo", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Work" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Social" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Portfolio/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /LinkedIn/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Other links" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Personal site/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Contact Route Demo" })).toBeVisible();
 
   await page.getByRole("link", { name: /linkqaz/i }).first().click();
@@ -85,4 +94,30 @@ test("unknown creator pages show a useful unavailable state instead of a blank s
   await page.goto("/u/missing_creator");
   await expect(page.getByRole("heading", { name: "Page unavailable." })).toBeVisible();
   await expect(page.getByRole("link", { name: /Create your own page/ })).toHaveAttribute("href", "/");
+});
+
+
+test("published creators can generate and download a QR code for their canonical public URL", async ({ page }) => {
+  await page.route(/\\/api\\/v1\\/auth\\/me$/, route =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(creator) }),
+  );
+  await page.route(/\\/api\\/v1\\/analytics$/, route =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ total_clicks: 0, links: [] }) }),
+  );
+  await page.route(/\\/api\\/v1\\/leads$/, route =>
+    route.fulfill({ status: 200, contentType: "application/json", body: "[]" }),
+  );
+  await page.route(/\\/api\\/v1\\/creators\\/route_demo\\/telegram$/, route =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ chat_id: "" }) }),
+  );
+
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("linkqaz_token", "qr-test-token"));
+  await page.reload();
+  await page.getByRole("button", { name: "Generate QR code" }).click();
+  const qrImage = page.getByRole("img", { name: "QR code for your public creator page" });
+  await expect(qrImage).toBeVisible();
+  await expect(qrImage).toHaveAttribute("src", /^data:image\\/png;base64,/);
+  const downloadLink = page.getByRole("link", { name: "Download QR code" });
+  await expect(downloadLink).toHaveAttribute("download", "linkqaz-route_demo-qr.png");
 });
