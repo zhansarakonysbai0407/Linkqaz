@@ -20,7 +20,7 @@ async function api(path, options = {}, token = "") {
   return response.status === 204 ? null : response.json();
 }
 
-function App() {
+function DashboardApp() {
   const [token, setToken] = useState(() => localStorage.getItem("linkqaz_token") || "");
   const [creator, setCreator] = useState(null);
   const [mode, setMode] = useState("register");
@@ -159,7 +159,7 @@ function App() {
               <div className="panel-title"><h2>Your links</h2><span>{creator.links.length} links</span></div>
               {creator.links.length === 0 ? <p className="muted">No links yet. Add your first one above.</p> : creator.links.map(item => (
                 <div className="managed-link" key={item.id}>
-                  <div><strong>{item.title}</strong><a href={item.url} target="_blank" rel="noreferrer">{item.url}</a></div>
+                  <div><strong>{item.title}</strong><a href={item.url} target="_blank" rel="noreferrer">{item.url}</a><small className="click-stat">{item.click_count || 0} clicks</small></div>
                   <button className="remove-button" onClick={() => removeLink(item.id)} disabled={busy} aria-label={`Remove ${item.title}`}>Remove</button>
                 </div>
               ))}
@@ -174,4 +174,39 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")).render(<App />);
+function PublicProfilePage() {
+  const username = decodeURIComponent(window.location.pathname.split("/")[2] || "");
+  const [creator, setCreator] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!username) { setError("Profile not found."); return; }
+    api(`/api/v1/creators/${encodeURIComponent(username)}`)
+      .then(setCreator)
+      .catch((err) => setError(err.message));
+  }, []);
+  return (
+    <main className="page public-page">
+      <nav className="nav"><a className="brand" href="/"><span className="brand-mark">L</span> linkqaz</a><span className="nav-link">CREATOR PROFILE</span></nav>
+      {error && <section className="public-card"><h1>Page unavailable</h1><p className="muted">{error}</p><a className="public-link" href="/">Create your own LinkQaz page ↗</a></section>}
+      {!creator && !error && <p className="muted">Loading profile…</p>}
+      {creator && <section className="public-card">
+        <div className="public-avatar">{creator.display_name.slice(0,1).toUpperCase()}</div>
+        <p className="eyebrow">@{creator.username}</p>
+        <h1>{creator.display_name}</h1>
+        <p className="intro public-bio">{creator.bio || "Welcome to my LinkQaz page."}</p>
+        <div className="public-links">
+          {creator.links.length === 0 ? <p className="muted">No links published yet.</p> : creator.links.map((item) => (
+            <a className="public-link-card" key={item.id} href={`${API}/api/v1/links/${item.id}/redirect`} target="_blank" rel="noreferrer">
+              <span>{item.title}</span><span>↗</span>
+            </a>
+          ))}
+        </div>
+        <p className="public-footnote">Made with LinkQaz · Kazakhstan</p>
+      </section>}
+      <footer>© {new Date().getFullYear()} LinkQaz</footer>
+    </main>
+  );
+}
+
+const isPublicProfile = /^\\/u\\/[^/]+\\/?$/.test(window.location.pathname);
+createRoot(document.getElementById("root")).render(isPublicProfile ? <PublicProfilePage /> : <DashboardApp />);
