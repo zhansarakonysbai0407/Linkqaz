@@ -182,3 +182,62 @@ def test_creator_profile_update_requires_owner_and_valid_data():
         headers=headers,
     )
     assert too_long_bio.status_code == 422
+
+
+
+def test_creator_can_reorder_all_own_links():
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+    link_ids = []
+    for title in ["First", "Second", "Third"]:
+        response = client.post(
+            "/api/v1/creators/creator_one/links",
+            json={"title": title, "url": "https://example.com", "position": len(link_ids)},
+            headers=headers,
+        )
+        assert response.status_code == 201
+        link_ids.append(response.json()["id"])
+
+    reordered = client.patch(
+        "/api/v1/creators/creator_one/links/order",
+        json={"link_ids": [link_ids[2], link_ids[0], link_ids[1]]},
+        headers=headers,
+    )
+    assert reordered.status_code == 200
+    assert [link["id"] for link in reordered.json()["links"]] == [
+        link_ids[2], link_ids[0], link_ids[1]
+    ]
+
+
+def test_link_reorder_rejects_missing_duplicate_and_foreign_ids():
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+    first = client.post(
+        "/api/v1/creators/creator_one/links",
+        json={"title": "First", "url": "https://example.com", "position": 0},
+        headers=headers,
+    ).json()["id"]
+    second = client.post(
+        "/api/v1/creators/creator_one/links",
+        json={"title": "Second", "url": "https://example.com", "position": 1},
+        headers=headers,
+    ).json()["id"]
+
+    missing = client.patch(
+        "/api/v1/creators/creator_one/links/order",
+        json={"link_ids": [first]},
+        headers=headers,
+    )
+    duplicate = client.patch(
+        "/api/v1/creators/creator_one/links/order",
+        json={"link_ids": [first, first]},
+        headers=headers,
+    )
+    foreign = client.patch(
+        "/api/v1/creators/creator_one/links/order",
+        json={"link_ids": [first, second, 99999]},
+        headers=headers,
+    )
+    assert missing.status_code == 422
+    assert duplicate.status_code == 422
+    assert foreign.status_code == 422
