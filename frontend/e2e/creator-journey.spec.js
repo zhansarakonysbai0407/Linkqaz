@@ -19,6 +19,9 @@ test("creator can register, sign in, publish a page, track a click, and receive 
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill("WrongPassword123!");
+  await page.locator(".auth-card button[type='submit']").click();
+  await expect(page.getByRole("alert")).toContainText("Incorrect email or password");
   await page.getByLabel("Password").fill(password);
   await page.locator(".auth-card button[type='submit']").click();
   await expect(page.getByRole("heading", { name: /Hey, E2E/i })).toBeVisible();
