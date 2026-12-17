@@ -67,6 +67,7 @@ Set `DATABASE_URL=postgresql+psycopg://linkqaz:linkqaz_dev@localhost:5432/linkqa
 | POST | `/api/v1/creators/{username}/links` | Add a link (owner only) |
 | PATCH | `/api/v1/creators/{username}/links/order` | Reorder all active links (owner only) |
 | PATCH | `/api/v1/creators/{username}` | Update display name and bio (owner only) |
+| GET | `/api/v1/creators/{username}/analytics` | Read own link click analytics (owner only) |
 | PATCH | `/api/v1/creators/{username}/publish` | Publish creator page (owner only) |
 | GET | `/api/v1/creators/{username}` | Read a published public page |
 | PATCH | `/api/v1/links/{link_id}` | Update own link |
@@ -92,5 +93,6 @@ GitHub Actions runs the backend test suite on pushes and pull requests that chan
 - JWT access tokens currently expire after 60 minutes; refresh-token and account-recovery flows are not implemented yet.
 - Creator profile updates are available to the authenticated owner through `PATCH /api/v1/creators/{username}`; display names are limited to 100 characters and bios to 500 characters.
 - Link ordering is available through `PATCH /api/v1/creators/{username}/links/order`; requests must include every active link ID exactly once.
-- Google OAuth, AI provider integration, analytics aggregation, lead capture, Telegram notifications, database migrations, and production deployment remain planned work.
+- Creator click analytics are available through the owner-only `GET /api/v1/creators/{username}/analytics` endpoint and the dashboard analytics panel.
+- Google OAuth, AI provider integration, lead capture, Telegram notifications, database migrations, and production deployment remain planned work.
 - Do not use the initial development configuration as a production service before security review and migration setup.
