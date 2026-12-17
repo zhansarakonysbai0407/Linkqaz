@@ -6,6 +6,7 @@ const creator = {
   display_name: "Route Demo",
   bio: "A creator profile for route smoke tests.",
   is_published: true,
+  theme: "ocean",
   links: [
     { id: 702, title: "Portfolio", url: "https://example.com/portfolio", category: "Work", position: 0 },
     { id: 703, title: "LinkedIn", url: "https://linkedin.com/in/example", category: "Social", position: 1 },
@@ -68,6 +69,7 @@ test("authenticated dashboard and public creator route render without blank page
   await expect(page.getByRole("link", { name: /View your public page/ })).toHaveAttribute("href", "/u/route_demo");
 
   await page.goto("/u/route_demo");
+  await expect(page.locator("main.public-page")).toHaveClass(/theme-ocean/);
   await expect(page.getByRole("heading", { name: "Route Demo", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Work" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Social" })).toBeVisible();
