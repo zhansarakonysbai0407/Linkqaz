@@ -385,7 +385,6 @@ class CreatorRead(BaseModel):
     display_name: str
     bio: str
     theme: str = "classic"
-    email_verified: bool = True
     is_published: bool
     links: list[LinkRead]
 
@@ -415,7 +414,6 @@ def creator_to_response(creator: Creator, public_only: bool = False) -> CreatorR
         display_name=creator.display_name,
         bio=creator.bio,
         theme=creator.theme or "classic",
-        email_verified=creator.email_verified,
         is_published=creator.is_published,
         links=[LinkRead.model_validate(link) for link in active_links],
     )
