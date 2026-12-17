@@ -487,3 +487,70 @@ def test_ai_bio_generation_returns_provider_result(monkeypatch):
     )
     assert response.status_code == 200
     assert response.json()["bio"] == "Travel creator sharing local stories."
+
+
+def test_public_lead_capture_and_owner_inbox():
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+    assert client.patch("/api/v1/creators/creator_one/publish", headers=headers).status_code == 200
+    created = client.post(
+        "/api/v1/creators/creator_one/leads",
+        json={"name": "Aigerim", "email": "aigerim@example.com", "message": "I would like to discuss a collaboration."},
+    )
+    assert created.status_code == 201
+    assert created.json()["status"] == "new"
+    inbox = client.get("/api/v1/leads", headers=headers)
+    assert inbox.status_code == 200
+    assert len(inbox.json()) == 1
+    assert inbox.json()[0]["email"] == "aigerim@example.com"
+
+
+def test_leads_require_published_creator_and_valid_fields():
+    register_user()
+    unpublished = client.post(
+        "/api/v1/creators/creator_one/leads",
+        json={"name": "Aigerim", "email": "aigerim@example.com", "message": "Let's collaborate please."},
+    )
+    assert unpublished.status_code == 404
+    token = register_user(email="second@example.com", username="second_creator")
+    client.patch("/api/v1/creators/second_creator/publish", headers={"Authorization": f"Bearer {token}"})
+    invalid_email = client.post(
+        "/api/v1/creators/second_creator/leads",
+        json={"name": "Aigerim", "email": "not-an-email", "message": "Let's collaborate please."},
+    )
+    assert invalid_email.status_code == 422
+
+
+def test_lead_owner_isolation_and_status_updates():
+    owner_token = register_user()
+    owner_headers = {"Authorization": f"Bearer {owner_token}"}
+    client.patch("/api/v1/creators/creator_one/publish", headers=owner_headers)
+    created = client.post(
+        "/api/v1/creators/creator_one/leads",
+        json={"name": "Aigerim", "email": "aigerim@example.com", "message": "Interested in a partnership."},
+    )
+    lead_id = created.json()["id"]
+    stranger_token = register_user(email="other@example.com", username="other_user")
+    forbidden = client.patch(
+        f"/api/v1/leads/{lead_id}", json={"status": "closed"},
+        headers={"Authorization": f"Bearer {stranger_token}"},
+    )
+    assert forbidden.status_code == 403
+    updated = client.patch(
+        f"/api/v1/leads/{lead_id}", json={"status": "contacted"}, headers=owner_headers
+    )
+    assert updated.status_code == 200
+    assert updated.json()["status"] == "contacted"
+
+
+def test_lead_honeypot_does_not_store_submission():
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+    client.patch("/api/v1/creators/creator_one/publish", headers=headers)
+    response = client.post(
+        "/api/v1/creators/creator_one/leads",
+        json={"name": "Bot", "email": "bot@example.com", "message": "This is a bot message.", "website": "spam.example"},
+    )
+    assert response.status_code == 201
+    assert response.json()["id"] == 0
+    assert client.get("/api/v1/leads", headers=headers).json() == []
