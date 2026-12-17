@@ -30,7 +30,7 @@ npm audit --audit-level=high
 
 ## Initial finding
 
-The first audit detected `pytest 8.4.2` (PYSEC-2026-1845). The backend test dependency was raised to `pytest>=9.0.3,<10.0`, the published fixed-version range. CI must pass the audit again before this issue is closed.
+The first audit detected `pytest 8.4.2` (PYSEC-2026-1845). The backend test dependency was raised to `pytest>=9.0.3,<10.0`, the published fixed-version range. The first npm audit also found the vulnerable Vite/esbuild dependency chain (esbuild <=0.24.2, affecting Vite <=6.4.5). Vite was raised to `^6.4.6`, which stays within the supported Vite 6 range for the current React plugin. CI must pass the audit again before this issue is closed.
 
 ## Reproducibility note
 
