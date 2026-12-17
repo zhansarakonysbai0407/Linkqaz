@@ -727,3 +727,26 @@ def test_ai_provider_failure_returns_safe_gateway_error(monkeypatch):
     )
     assert response.status_code == 502
     assert response.json()["detail"] == "The AI provider could not generate a bio. Please try again."
+
+def test_creator_telegram_settings_are_private_and_owner_managed():
+    owner_token = register_user()
+    owner_headers = {"Authorization": f"Bearer {owner_token}"}
+    current = client.get("/api/v1/creators/creator_one/telegram", headers=owner_headers)
+    assert current.status_code == 200
+    assert current.json()["chat_id"] is None
+
+    saved = client.patch(
+        "/api/v1/creators/creator_one/telegram",
+        json={"chat_id": " @linkqaz_test "},
+        headers=owner_headers,
+    )
+    assert saved.status_code == 200
+    assert saved.json()["chat_id"] == "@linkqaz_test"
+
+    stranger_token = register_user(email="stranger@example.com", username="stranger_user")
+    forbidden = client.patch(
+        "/api/v1/creators/creator_one/telegram",
+        json={"chat_id": "@another_chat"},
+        headers={"Authorization": f"Bearer {stranger_token}"},
+    )
+    assert forbidden.status_code == 403
