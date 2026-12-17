@@ -20,6 +20,12 @@ from sqlalchemy.orm import Session, selectinload
 from .database import Base, Creator, CreatorLink, LinkClick, engine, get_db
 
 load_dotenv()
+
+
+def parse_cors_origins(raw_origins: str | None) -> list[str]:
+    """Parse comma-separated CORS origins without whitespace or empty entries."""
+    origins = [origin.strip() for origin in (raw_origins or "").split(",") if origin.strip()]
+    return origins or ["http://localhost:5173"]
 JWT_SECRET = os.getenv("JWT_SECRET")
 if os.getenv("APP_ENV") == "production" and (not JWT_SECRET or JWT_SECRET.startswith("replace-with-")):
     raise RuntimeError("A strong JWT_SECRET must be configured in production")
@@ -45,7 +51,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:5173").split(","),
+    allow_origins=parse_cors_origins(os.getenv("CORS_ORIGINS")),
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["*"],
@@ -68,8 +74,8 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: str
-    password: str
+    email: str = Field(min_length=5, max_length=255)
+    password: str = Field(min_length=8, max_length=128)
 
 
 class TokenResponse(BaseModel):
