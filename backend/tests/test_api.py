@@ -1113,3 +1113,61 @@ def test_creator_can_select_a_valid_public_theme_and_invalid_theme_is_rejected()
         headers=headers,
     )
     assert invalid.status_code == 422
+
+
+def test_scheduled_and_expired_links_are_hidden_from_public_page_and_redirects():
+    token = register_user(email="schedule@example.com", username="schedule_creator")
+    headers = {"Authorization": f"Bearer {token}"}
+    future = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+    past = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+
+    scheduled = client.post(
+        "/api/v1/creators/schedule_creator/links",
+        json={"title": "Scheduled", "url": "https://example.com/scheduled", "publish_at": future},
+        headers=headers,
+    )
+    expired = client.post(
+        "/api/v1/creators/schedule_creator/links",
+        json={"title": "Expired", "url": "https://example.com/expired", "expires_at": past},
+        headers=headers,
+    )
+    active = client.post(
+        "/api/v1/creators/schedule_creator/links",
+        json={"title": "Active", "url": "https://example.com/active"},
+        headers=headers,
+    )
+    assert scheduled.status_code == expired.status_code == active.status_code == 201
+
+    client.patch("/api/v1/creators/schedule_creator/publish", headers=headers)
+    public = client.get("/api/v1/creators/schedule_creator")
+    assert [item["title"] for item in public.json()["links"]] == ["Active"]
+
+    dashboard = client.get("/api/v1/auth/me", headers=headers)
+    assert {item["title"] for item in dashboard.json()["links"]} == {"Scheduled", "Expired", "Active"}
+
+    assert client.get(f"/r/{scheduled.json()['id']}", follow_redirects=False).status_code == 404
+    assert client.get(f"/r/{expired.json()['id']}", follow_redirects=False).status_code == 404
+    assert client.get(f"/r/{active.json()['id']}", follow_redirects=False).status_code == 307
+
+
+def test_link_schedule_requires_timezone_and_valid_window():
+    token = register_user(email="schedule-validation@example.com", username="schedule_validation")
+    headers = {"Authorization": f"Bearer {token}"}
+    naive = client.post(
+        "/api/v1/creators/schedule_validation/links",
+        json={"title": "Naive", "url": "https://example.com", "publish_at": "2030-01-01T10:00:00"},
+        headers=headers,
+    )
+    assert naive.status_code == 422
+
+    invalid_window = client.post(
+        "/api/v1/creators/schedule_validation/links",
+        json={
+            "title": "Invalid window",
+            "url": "https://example.com",
+            "publish_at": "2030-01-02T10:00:00Z",
+            "expires_at": "2030-01-01T10:00:00Z",
+        },
+        headers=headers,
+    )
+    assert invalid_window.status_code == 422
