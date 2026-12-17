@@ -813,6 +813,26 @@ def export_creator_account(
             CreatorLead.created_at, CreatorLead.id
         )
     ).all()
+    owned_link_ids = [link.id for link in owned_links]
+    owned_clicks = (
+        db.scalars(
+            select(LinkClick)
+            .where(LinkClick.link_id.in_(owned_link_ids))
+            .order_by(LinkClick.clicked_at, LinkClick.id)
+        ).all()
+        if owned_link_ids
+        else []
+    )
+    clicks_by_link: dict[int, list[str]] = {}
+    for click in owned_clicks:
+        clicks_by_link.setdefault(click.link_id, []).append(
+            click.clicked_at.isoformat() if click.clicked_at else None
+        )
+    owned_ai_events = db.scalars(
+        select(AIAuditEvent).where(AIAuditEvent.creator_id == creator.id).order_by(
+            AIAuditEvent.created_at, AIAuditEvent.id
+        )
+    ).all()
     payload = {
         "export_version": 1,
         "exported_at": datetime.now(timezone.utc).isoformat(),
@@ -822,6 +842,8 @@ def export_creator_account(
             "email_verified": creator.email_verified,
             "display_name": creator.display_name,
             "bio": creator.bio,
+            "theme": creator.theme,
+            "telegram_chat_id": creator.telegram_chat_id,
             "social_title": creator.social_title,
             "social_description": creator.social_description,
             "social_image_url": creator.social_image_url,
@@ -831,10 +853,25 @@ def export_creator_account(
             {
                 "title": link.title,
                 "url": link.url,
+                "category": link.category,
+                "publish_at": link.publish_at.isoformat() if link.publish_at else None,
+                "expires_at": link.expires_at.isoformat() if link.expires_at else None,
                 "position": link.position,
                 "is_active": link.is_active,
+                "click_timestamps": clicks_by_link.get(link.id, []),
             }
             for link in owned_links
+        ],
+        "link_clicks_total": len(owned_clicks),
+        "ai_activity": [
+            {
+                "action_name": event.action_name,
+                "prompt_version": event.prompt_version,
+                "status": event.status,
+                "confirmation_required": event.confirmation_required,
+                "created_at": event.created_at.isoformat() if event.created_at else None,
+            }
+            for event in owned_ai_events
         ],
         "leads": [
             {
