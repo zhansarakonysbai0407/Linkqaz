@@ -1,10 +1,10 @@
-from sqlalchemy import func, select
+import pytest\nfrom sqlalchemy import func, select
 
-from app.database import Creator
-from test_api import TestingSessionLocal, client
+from app.database import Base, Creator
+from test_api import TestingSessionLocal, client, test_engine
 
 
-def _creator_count() -> int:
+@pytest.fixture(autouse=True)\ndef reset_validation_database():\n    Base.metadata.drop_all(bind=test_engine)\n    Base.metadata.create_all(bind=test_engine)\n    yield\n\n\ndef _creator_count() -> int:
     with TestingSessionLocal() as db:
         return db.scalar(select(func.count()).select_from(Creator))
 
