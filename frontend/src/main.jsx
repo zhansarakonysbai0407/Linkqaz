@@ -52,7 +52,7 @@ function PublicProfile({ username }) {
           {creator.bio && <p className="public-bio">{creator.bio}</p>}
           <div className="public-links">
             {creator.links.length ? creator.links.map((item) => (
-              <a className="public-link-card" key={item.id} href={item.url} target="_blank" rel="noopener noreferrer">
+              <a className="public-link-card" key={item.id} href={`${API}/r/${item.id}`} target="_blank" rel="noopener noreferrer">
                 <span>{item.title}</span><span aria-hidden="true">↗</span>
               </a>
             )) : <p className="muted">This creator hasn't added any links yet.</p>}
@@ -75,6 +75,7 @@ function DashboardApp() {
   const [link, setLink] = useState({ title: "", url: "" });
   const [profile, setProfile] = useState({ display_name: "", bio: "" });
   const [editingLink, setEditingLink] = useState(null);
+  const [analytics, setAnalytics] = useState({ total_clicks: 0, links: [] });
 
   useEffect(() => {
     if (!token) return;
@@ -82,6 +83,7 @@ function DashboardApp() {
       .then((data) => {
         setCreator(data);
         setProfile({ display_name: data.display_name, bio: data.bio || "" });
+        api("/api/v1/analytics", {}, token).then(setAnalytics).catch(() => {});
       })
       .catch(() => {
         localStorage.removeItem("linkqaz_token");
@@ -120,6 +122,7 @@ function DashboardApp() {
       }, token);
       const updated = await api("/api/v1/auth/me", {}, token);
       setCreator(updated);
+      setAnalytics(await api("/api/v1/analytics", {}, token));
       setLink({ title: "", url: "" });
       setNotice("Link added successfully.");
     } catch (err) { setError(err.message); }
@@ -154,6 +157,7 @@ function DashboardApp() {
         }),
       }, token);
       setCreator(await api("/api/v1/auth/me", {}, token));
+      setAnalytics(await api("/api/v1/analytics", {}, token));
       setEditingLink(null);
       setNotice("Link updated successfully.");
     } catch (err) { setError(err.message); }
@@ -175,6 +179,7 @@ function DashboardApp() {
     try {
       await api(`/api/v1/links/${id}`, { method: "DELETE" }, token);
       setCreator(await api("/api/v1/auth/me", {}, token));
+      setAnalytics(await api("/api/v1/analytics", {}, token));
       setNotice("Link removed.");
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
@@ -229,6 +234,15 @@ function DashboardApp() {
               <p className="muted">Your public username is <strong>@{creator.username}</strong>.</p>
               {creator.is_published ? <a className="public-link" href={`/u/${creator.username}`} target="_blank" rel="noreferrer">View your public page ↗</a> : <button className="cta" onClick={publishPage} disabled={busy}>Publish page ↗</button>}
               <p className="fine-print">Your public page: /u/{creator.username}</p>
+            </section>
+            <section className="panel analytics-panel">
+              <div className="panel-title"><h2>Link performance</h2><span>All time</span></div>
+              <div className="analytics-total"><strong>{analytics.total_clicks}</strong><span>Total clicks</span></div>
+              {analytics.links.length ? analytics.links.map(item => (
+                <div className="analytics-row" key={item.link_id}>
+                  <span>{item.title}</span><strong>{item.clicks}</strong>
+                </div>
+              )) : <p className="muted">Clicks will appear here when visitors open your public links.</p>}
             </section>
             <section className="panel">
               <h2>Edit your profile</h2>
