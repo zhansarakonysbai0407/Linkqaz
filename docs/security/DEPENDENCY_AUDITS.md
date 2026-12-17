@@ -28,6 +28,10 @@ npm audit --audit-level=high
 - Update dependency constraints deliberately, rerun backend tests, frontend build, and the audit.
 - Do not suppress an advisory without a documented reason and an owner for follow-up.
 
+## Initial finding
+
+The first audit detected `pytest 8.4.2` (PYSEC-2026-1845). The backend test dependency was raised to `pytest>=9.0.3,<10.0`, the published fixed-version range. CI must pass the audit again before this issue is closed.
+
 ## Reproducibility note
 
 The repository currently declares compatible version ranges rather than committing an npm lockfile. The npm audit runs after `npm install` in CI and therefore audits the dependency resolution produced by that install. Committing and maintaining a lockfile is a separate reproducibility improvement.
