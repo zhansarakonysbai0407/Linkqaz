@@ -366,7 +366,7 @@ def test_public_creator_can_receive_and_owner_can_list_leads():
         "/api/v1/creators/creator_one/leads",
         json={"visitor_name": "  Alex  ", "visitor_email": " ALEX@EXAMPLE.COM ", "message": "I would like to discuss a collaboration."}
     )
-    assert submitted.status_code == 201
+    assert submitted.status_code == 201, submitted.json()
     assert submitted.json()["visitor_name"] == "Alex"
     assert submitted.json()["visitor_email"] == "alex@example.com"
 
@@ -383,7 +383,7 @@ def test_lead_submission_rejects_unknown_and_unpublished_creators():
         "/api/v1/creators/creator_one/leads",
         json={"visitor_name": "Alex", "visitor_email": "alex@example.com", "message": "Please contact me about a project."}
     )
-    assert unpublished.status_code == 404
+    assert unpublished.status_code == 404, unpublished.json()
 
     token = register_user()
     client.patch("/api/v1/creators/creator_one/publish", headers={"Authorization": f"Bearer {token}"})
