@@ -273,3 +273,10 @@ npm run test:e2e
 ## Current deployment status
 
 The repository currently provides a Docker Compose-based development and CI environment. A public production URL, registered .kz domain, TLS certificate, managed database, Kubernetes deployment, off-site encrypted backups, and production monitoring have not been provisioned or verified in this repository. Do not treat a passing CI run as evidence that these production requirements are complete.
+
+## Continuous integration
+
+- Pull requests targeting main run the full PR verification workflow.
+- The feature/public-creator-page development branch also runs the PR verification suite on pushes.
+- Main-branch pushes run the separate Release validation workflow for the full Compose runtime, readiness, backup/restore, security headers, and browser regression checks.
+- A manual workflow dispatch is available for CI and release validation.
