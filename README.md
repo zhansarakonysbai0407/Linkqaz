@@ -89,15 +89,53 @@ Published creator pages are available in the React app at `/u/{username}`. The p
 
 Send protected requests with `Authorization: Bearer <access_token>`.
 
+## API health check
+
+The API exposes a lightweight process health endpoint:
+
+```bash
+curl http://localhost:8000/health
+```
+
+Expected response:
+
+```json
+{"status":"ok","service":"linkqaz-api"}
+```
+
+This endpoint confirms that the FastAPI process is responding. It does not verify database readiness or the availability of optional external services.
+
+## Common authentication errors
+
+Protected endpoints require an access token in the `Authorization: Bearer <access_token>` header.
+
+| Situation | HTTP status | Example response |
+| --- | --- | --- |
+| Missing or invalid bearer token | 401 | `{"detail":"Valid authentication token required"}` |
+| Incorrect email or password | 401 | `{"detail":"Incorrect email or password"}` |
+| Attempt to manage another creator's page | 403 | `{"detail":"You can only manage your own creator page"}` |
+
+Do not expose tokens or passwords in bug reports, screenshots, or logs.
+
+## Project structure
+
+- `backend/app/` — FastAPI routes, request validation, authentication, and database models.
+- `backend/tests/` — backend automated tests and test fixtures.
+- `frontend/src/` — React application entry point and styles.
+- `frontend/` — Vite configuration, package scripts, and frontend container setup.
+- `.github/workflows/` — GitHub Actions workflows for continuous integration.
+
 ## Tests
+
+Run the backend tests from the repository root:
 
 ```bash
 cd backend
 pip install -r requirements.txt
-pytest -q
+python -m pytest -q
 ```
 
-GitHub Actions runs the backend test suite on pushes and pull requests that change backend files.
+The test suite uses isolated test database fixtures where applicable and should not require a production database. GitHub Actions also runs the backend test suite on pushes and pull requests that change backend files.
 
 ## Security and deployment notes
 
