@@ -855,3 +855,79 @@ def test_creator_lead_inbox_only_returns_owned_leads():
     )
     assert stranger_inbox.status_code == 200
     assert stranger_inbox.json() == []
+
+def test_creator_can_save_private_lead_notes_and_extended_statuses():
+    owner_token = register_user()
+    owner_headers = {"Authorization": f"Bearer {owner_token}"}
+    client.patch("/api/v1/creators/creator_one/publish", headers=owner_headers)
+    created = client.post(
+        "/api/v1/creators/creator_one/leads",
+        json={
+            "name": "Aigerim",
+            "email": "aigerim@example.com",
+            "message": "I would like to discuss a creator partnership.",
+        },
+    )
+    lead_id = created.json()["id"]
+
+    note = client.patch(
+        f"/api/v1/leads/{lead_id}",
+        json={"internal_notes": "  Follow up next Tuesday about campaign scope.  "},
+        headers=owner_headers,
+    )
+    assert note.status_code == 200
+    assert note.json()["internal_notes"] == "Follow up next Tuesday about campaign scope."
+    assert note.json()["status"] == "new"
+
+    qualified = client.patch(
+        f"/api/v1/leads/{lead_id}",
+        json={"status": "qualified"},
+        headers=owner_headers,
+    )
+    assert qualified.status_code == 200
+    assert qualified.json()["status"] == "qualified"
+    assert qualified.json()["internal_notes"] == "Follow up next Tuesday about campaign scope."
+
+    stranger_token = register_user(email="notes-stranger@example.com", username="notes_stranger")
+    forbidden = client.patch(
+        f"/api/v1/leads/{lead_id}",
+        json={"internal_notes": "Attempt to read or overwrite private notes"},
+        headers={"Authorization": f"Bearer {stranger_token}"},
+    )
+    assert forbidden.status_code == 403
+
+    inbox = client.get("/api/v1/leads", headers=owner_headers)
+    assert inbox.json()[0]["internal_notes"] == "Follow up next Tuesday about campaign scope."
+
+    public_profile = client.get("/api/v1/creators/creator_one")
+    assert public_profile.status_code == 200
+    assert "internal_notes" not in public_profile.json()
+
+
+def test_lead_status_rejects_unknown_values_and_empty_updates():
+    owner_token = register_user()
+    headers = {"Authorization": f"Bearer {owner_token}"}
+    client.patch("/api/v1/creators/creator_one/publish", headers=headers)
+    created = client.post(
+        "/api/v1/creators/creator_one/leads",
+        json={
+            "name": "Aigerim",
+            "email": "aigerim@example.com",
+            "message": "Please contact me about a creator partnership.",
+        },
+    )
+    lead_id = created.json()["id"]
+
+    invalid = client.patch(
+        f"/api/v1/leads/{lead_id}",
+        json={"status": "not-a-status"},
+        headers=headers,
+    )
+    assert invalid.status_code == 422
+
+    empty = client.patch(
+        f"/api/v1/leads/{lead_id}",
+        json={},
+        headers=headers,
+    )
+    assert empty.status_code == 422
