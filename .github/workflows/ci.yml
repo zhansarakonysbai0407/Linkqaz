@@ -3,11 +3,14 @@ name: LinkQaz CI
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: ["**"]
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: linkqaz-pr-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   dependency-audit:
