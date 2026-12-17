@@ -89,7 +89,7 @@ Published creator pages are available in the React app at `/u/{username}`. The p
 | POST | `/api/v1/ai/generate-bio` | Generate an editable AI bio draft (owner only) |
 | POST | `/api/v1/creators/{username}/leads` | Submit a public collaboration request |
 | GET | `/api/v1/leads` | List the authenticated creator's leads |
-| PATCH | `/api/v1/leads/{lead_id}` | Update a lead status (`new`, `contacted`, `closed`) |
+| PATCH | `/api/v1/leads/{lead_id}` | Update a lead status (`new`, `contacted`, `closed`) |\n| GET | `/api/v1/creators/{username}/telegram` | Read own Telegram chat setting |\n| PATCH | `/api/v1/creators/{username}/telegram` | Set or clear own Telegram chat destination |
 | PATCH | `/api/v1/links/{link_id}` | Update own link |
 | DELETE | `/api/v1/links/{link_id}` | Delete own link |
 
@@ -188,5 +188,5 @@ Only include trusted frontend origins in `CORS_ORIGINS`. Do not include URL path
 - Protected creator and link mutations require a valid JWT and verify resource ownership.
 - Configure a unique, strong `JWT_SECRET`, HTTPS, production CORS origins, database backups, and secret storage before deployment.
 - JWT access tokens currently expire after 60 minutes; refresh-token and account-recovery flows are not implemented yet.
-- Google OAuth, analytics aggregation, and production deployment hardening remain planned work. Database schema changes are managed with Alembic; run `alembic upgrade head` from the `backend` directory before starting a production instance. Lead capture is stored in the database; Telegram delivery is optional and configured with `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Telegram delivery failures do not discard submitted leads. AI bio generation requires `AI_API_KEY`; optional `AI_BASE_URL` and `AI_MODEL` configure an OpenAI-compatible provider. Keep provider credentials in the backend environment, never in frontend variables or source control.
+- Google OAuth, analytics aggregation, and production deployment hardening remain planned work. Database schema changes are managed with Alembic; run `alembic upgrade head` from the `backend` directory before starting a production instance. Lead capture is stored in the database; Telegram delivery is optional and configured with `TELEGRAM_BOT_TOKEN`. Each creator can save their own Telegram chat ID in the dashboard; `TELEGRAM_CHAT_ID` remains an optional shared fallback destination. Telegram delivery failures do not discard submitted leads. AI bio generation requires `AI_API_KEY`; optional `AI_BASE_URL` and `AI_MODEL` configure an OpenAI-compatible provider. Keep provider credentials in the backend environment, never in frontend variables or source control.
 - Do not use the initial development configuration as a production service before security review and migration setup.
