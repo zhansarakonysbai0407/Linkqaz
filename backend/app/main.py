@@ -18,7 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
-from .database import Base, Creator, CreatorLink, LinkClick, engine, get_db
+from .database import Base, Creator, CreatorLead, CreatorLink, LinkClick, engine, get_db
 
 load_dotenv()
 
@@ -102,6 +102,44 @@ class BioGenerationRequest(BaseModel):
 
 class BioGenerationResponse(BaseModel):
     bio: str
+
+
+
+class LeadCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    email: str = Field(min_length=5, max_length=255)
+    message: str = Field(min_length=10, max_length=2000)
+    website: str = Field(default="", max_length=200)
+
+    @field_validator("name", "email", "message")
+    @classmethod
+    def trim_lead_fields(cls, value: str) -> str:
+        return value.strip()
+
+    @field_validator("email")
+    @classmethod
+    def validate_lead_email(cls, value: str) -> str:
+        if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", value):
+            raise ValueError("Enter a valid email address")
+        return value.lower()
+
+
+class LeadRead(BaseModel):
+    id: int
+    name: str
+    email: str
+    message: str
+    status: str
+    created_at: datetime
+
+
+class LeadCreatedResponse(BaseModel):
+    id: int
+    status: str
+
+
+class LeadUpdate(BaseModel):
+    status: str = Field(pattern=r"^(new|contacted|closed)$")
 
 
 class LinkCreate(BaseModel):
@@ -341,6 +379,86 @@ def get_creator(username: str, db: Annotated[Session, Depends(get_db)]):
     if not creator:
         raise HTTPException(status_code=404, detail="Published creator not found")
     return creator_to_response(creator)
+
+
+
+async def notify_telegram_lead(creator: Creator, lead: CreatorLead) -> None:
+    """Send a best-effort Telegram notification; lead storage never depends on Telegram."""
+    bot_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+    if not bot_token or not chat_id:
+        return
+    message_text = (
+        f"New LinkQaz lead for @{creator.username}\\n"
+        f"Name: {lead.name}\\nEmail: {lead.email}\\n"
+        f"Message: {lead.message}"
+    )
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            response = await client.post(
+                f"https://api.telegram.org/bot{bot_token}/sendMessage",
+                json={"chat_id": chat_id, "text": message_text},
+            )
+            response.raise_for_status()
+    except httpx.HTTPError:
+        return
+
+
+@app.post("/api/v1/creators/{username}/leads", response_model=LeadCreatedResponse, status_code=201, tags=["leads"])
+async def create_creator_lead(
+    username: str,
+    payload: LeadCreate,
+    db: Annotated[Session, Depends(get_db)],
+):
+    creator = db.scalar(
+        select(Creator).where(Creator.username == username.lower(), Creator.is_published.is_(True))
+    )
+    if not creator:
+        raise HTTPException(status_code=404, detail="Published creator not found")
+    if payload.website.strip():
+        return LeadCreatedResponse(id=0, status="received")
+    lead = CreatorLead(
+        creator_id=creator.id,
+        name=payload.name,
+        email=payload.email,
+        message=payload.message,
+    )
+    db.add(lead)
+    db.commit()
+    db.refresh(lead)
+    await notify_telegram_lead(creator, lead)
+    return LeadCreatedResponse(id=lead.id, status=lead.status)
+
+
+@app.get("/api/v1/leads", response_model=list[LeadRead], tags=["leads"])
+def list_creator_leads(
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    return db.scalars(
+        select(CreatorLead)
+        .where(CreatorLead.creator_id == creator.id)
+        .order_by(CreatorLead.created_at.desc(), CreatorLead.id.desc())
+        .limit(200)
+    ).all()
+
+
+@app.patch("/api/v1/leads/{lead_id}", response_model=LeadRead, tags=["leads"])
+def update_creator_lead(
+    lead_id: int,
+    payload: LeadUpdate,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    lead = db.get(CreatorLead, lead_id)
+    if not lead:
+        raise HTTPException(status_code=404, detail="Lead not found")
+    if lead.creator_id != creator.id:
+        raise HTTPException(status_code=403, detail="You cannot manage another creator's leads")
+    lead.status = payload.status
+    db.commit()
+    db.refresh(lead)
+    return lead
 
 
 @app.get("/r/{link_id}", tags=["analytics"])
