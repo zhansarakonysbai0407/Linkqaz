@@ -57,13 +57,18 @@ docker compose up -d db
 
 Set `DATABASE_URL=postgresql+psycopg://linkqaz:linkqaz_dev@localhost:5432/linkqaz` before starting the backend to use PostgreSQL.
 
-## Public creator pages\n\nPublished creator pages are available in the React app at `/u/{username}`. The page loads the published creator profile from `GET /api/v1/creators/{username}` and displays the creator name, bio, and active links. Draft or unknown profiles show an unavailable state.\n\n## Authentication API
+## Public creator pages
+
+Published creator pages are available in the React app at `/u/{username}`. The page loads the published creator profile from `GET /api/v1/creators/{username}` and displays the creator name, bio, and active links. Draft or unknown profiles show an unavailable state.
+
+## Authentication API
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
 | POST | `/api/v1/auth/register` | Create creator account and receive token |
 | POST | `/api/v1/auth/login` | Sign in and receive token |
-| GET | `/api/v1/auth/me` | Get the authenticated creator |\n| PATCH | `/api/v1/creators/{username}` | Update own display name and bio |
+| GET | `/api/v1/auth/me` | Get the authenticated creator |
+| PATCH | `/api/v1/creators/{username}` | Update own display name and bio |
 | POST | `/api/v1/creators/{username}/links` | Add a link (owner only) |
 | PATCH | `/api/v1/creators/{username}/publish` | Publish creator page (owner only) |
 | GET | `/api/v1/creators/{username}` | Read a published public page |
