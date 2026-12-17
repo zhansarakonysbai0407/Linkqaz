@@ -5,7 +5,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.database import Base, get_db
-from app.main import app
+from app.main import app, resolve_jwt_secret
 
 test_engine = create_engine(
     "sqlite://",
@@ -399,3 +399,24 @@ def test_cors_origin_parser_trims_values_and_uses_safe_fallback():
     ]
     assert parse_cors_origins(" ,  ") == ["http://localhost:5173"]
     assert parse_cors_origins(None) == ["http://localhost:5173"]
+
+
+
+@pytest.mark.parametrize(
+    "secret",
+    [None, "", "short", "replace-with-" + "x" * 40],
+)
+def test_production_jwt_secret_must_be_strong(secret):
+    with pytest.raises(RuntimeError, match="at least 32 characters"):
+        resolve_jwt_secret(secret, "production")
+
+
+def test_strong_production_jwt_secret_is_accepted():
+    secret = "s" * 48
+    assert resolve_jwt_secret(secret, "production") == secret
+
+
+def test_development_jwt_secret_fallback_is_preserved():
+    assert resolve_jwt_secret(None, "development") == (
+        "local-development-secret-change-before-deploy"
+    )
