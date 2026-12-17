@@ -750,3 +750,45 @@ def test_creator_telegram_settings_are_private_and_owner_managed():
         headers={"Authorization": f"Bearer {stranger_token}"},
     )
     assert forbidden.status_code == 403
+
+def test_telegram_lead_notification_uses_creator_chat_setting(monkeypatch):
+    import app.main as main_module
+
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+    client.patch("/api/v1/creators/creator_one/publish", headers=headers)
+    client.patch(
+        "/api/v1/creators/creator_one/telegram",
+        json={"chat_id": "@creator_private_channel"},
+        headers=headers,
+    )
+    calls = []
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, url, json):
+            calls.append(json)
+            return FakeResponse()
+
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "@shared_fallback")
+    monkeypatch.setattr(main_module.httpx, "AsyncClient", FakeClient)
+
+    response = client.post(
+        "/api/v1/creators/creator_one/leads",
+        json={"name": "Aigerim", "email": "aigerim@example.com", "message": "Let's discuss a campaign."},
+    )
+    assert response.status_code == 201
+    assert calls[0]["chat_id"] == "@creator_private_channel"
