@@ -39,6 +39,7 @@ class CreatorLink(Base):
     url: Mapped[str] = mapped_column(String(2048))
     position: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    click_count: Mapped[int] = mapped_column(Integer, default=0)
     creator: Mapped[Creator] = relationship(back_populates="links")
 
 
