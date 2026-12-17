@@ -6,6 +6,7 @@ from typing import Annotated
 from urllib.parse import urlparse
 
 import jwt
+import httpx
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.responses import RedirectResponse
@@ -91,6 +92,16 @@ class LoginRequest(BaseModel):
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+
+class BioGenerationRequest(BaseModel):
+    brief: str = Field(min_length=10, max_length=1000)
+    language: str = Field(default="English", min_length=2, max_length=40)
+    tone: str = Field(default="professional and friendly", min_length=3, max_length=80)
+
+
+class BioGenerationResponse(BaseModel):
+    bio: str
 
 
 class LinkCreate(BaseModel):
@@ -210,6 +221,55 @@ def get_current_creator(
 def require_owner(creator: Creator, username: str) -> None:
     if creator.username != username.lower():
         raise HTTPException(status_code=403, detail="You can only manage your own creator page")
+
+
+@app.post("/api/v1/ai/generate-bio", response_model=BioGenerationResponse, tags=["ai"])
+async def generate_creator_bio(
+    payload: BioGenerationRequest,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+):
+    """Generate an editable creator bio using an OpenAI-compatible chat completion API."""
+    api_key = os.getenv("AI_API_KEY", "").strip()
+    if not api_key:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="AI bio generation is not configured. Set AI_API_KEY on the backend.",
+        )
+    base_url = os.getenv("AI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+    model = os.getenv("AI_MODEL", "gpt-4o-mini")
+    prompt = (
+        "Write a concise creator bio for a public profile. Return only the bio, "
+        "without quotation marks or a heading. Maximum 500 characters. "
+        f"Language: {payload.language}. Tone: {payload.tone}. "
+        f"Creator username: {creator.username}. Creator name: {creator.display_name}. "
+        f"Creator details: {payload.brief}"
+    )
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.post(
+                f"{base_url}/chat/completions",
+                headers={"Authorization": f"Bearer {api_key}"},
+                json={
+                    "model": model,
+                    "messages": [
+                        {"role": "system", "content": "You write clear, authentic creator profile bios."},
+                        {"role": "user", "content": prompt},
+                    ],
+                    "temperature": 0.7,
+                    "max_tokens": 180,
+                },
+            )
+            response.raise_for_status()
+            result = response.json()
+        bio = result["choices"][0]["message"]["content"].strip()
+        if not bio:
+            raise ValueError("Empty AI response")
+        return BioGenerationResponse(bio=bio[:500])
+    except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError):
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="The AI provider could not generate a bio. Please try again.",
+        )
 
 
 @app.get("/health", tags=["operations"])
