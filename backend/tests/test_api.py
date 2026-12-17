@@ -489,6 +489,7 @@ def test_ai_bio_generation_returns_provider_result(monkeypatch):
     )
     assert response.status_code == 200
     assert response.json()["bio"] == "Travel creator sharing local stories."
+    assert response.json()["prompt_version"] == "bio-v1.0.0"
 
 
 def test_public_lead_capture_and_owner_inbox():
