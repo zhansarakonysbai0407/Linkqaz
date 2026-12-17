@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
@@ -301,6 +301,19 @@ class LinkRead(BaseModel):
     category: str | None = None
     position: int
     is_active: bool
+
+
+class LinkCategoryRename(BaseModel):
+    old_category: str = Field(min_length=1, max_length=40)
+    new_category: str = Field(min_length=1, max_length=40)
+
+    @field_validator("old_category", "new_category")
+    @classmethod
+    def normalize_category_name(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Category name cannot be blank")
+        return normalized
 
 
 class LinkOrderUpdate(BaseModel):
@@ -870,6 +883,28 @@ def reorder_creator_links(
         select(Creator).options(selectinload(Creator.links)).where(Creator.id == creator.id)
     )
     return creator_to_response(refreshed)
+
+
+@app.patch("/api/v1/creators/{username}/categories/rename", tags=["links"])
+def rename_creator_link_category(
+    username: str,
+    payload: LinkCategoryRename,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    require_owner(creator, username)
+    if payload.old_category == payload.new_category:
+        return {"updated_links": 0, "category": payload.new_category}
+    result = db.execute(
+        update(CreatorLink)
+        .where(
+            CreatorLink.creator_id == creator.id,
+            CreatorLink.category == payload.old_category,
+        )
+        .values(category=payload.new_category)
+    )
+    db.commit()
+    return {"updated_links": result.rowcount or 0, "category": payload.new_category}
 
 
 @app.post(
