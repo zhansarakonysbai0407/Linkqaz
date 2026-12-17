@@ -1,6 +1,10 @@
 import os
 import re
+import time
+from collections import deque
 from contextlib import asynccontextmanager
+from math import ceil
+from threading import Lock
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 from urllib.parse import urlparse
@@ -8,7 +12,7 @@ from urllib.parse import urlparse
 import jwt
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, status
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
@@ -263,6 +267,50 @@ def create_bio_suggestion(
     except BioProviderError:
         raise HTTPException(status_code=502, detail="AI bio provider is temporarily unavailable")
     return BioSuggestionResponse(suggested_bio=suggestion)
+
+
+_rate_limit_buckets: dict[tuple[str, str], deque[float]] = {}
+_rate_limit_lock = Lock()
+
+
+def consume_rate_limit(bucket: str, client_ip: str, limit: int, window: int) -> int | None:
+    now = time.monotonic()
+    key = (bucket, client_ip)
+    with _rate_limit_lock:
+        timestamps = _rate_limit_buckets.setdefault(key, deque())
+        while timestamps and timestamps[0] <= now - window:
+            timestamps.popleft()
+        if len(timestamps) >= limit:
+            return max(1, ceil(window - (now - timestamps[0])))
+        timestamps.append(now)
+    return None
+
+
+@app.middleware("http")
+async def apply_rate_limits(request, call_next):
+    path = request.url.path
+    if request.method == "POST" and path in {
+        "/api/v1/auth/register",
+        "/api/v1/auth/login",
+    }:
+        bucket = "auth"
+        limit = int(os.getenv("AUTH_RATE_LIMIT", "10"))
+        window = int(os.getenv("AUTH_RATE_WINDOW_SECONDS", "60"))
+    elif request.method == "POST" and re.fullmatch(r"/api/v1/creators/[^/]+/leads", path):
+        bucket = "lead"
+        limit = int(os.getenv("LEAD_RATE_LIMIT", "5"))
+        window = int(os.getenv("LEAD_RATE_WINDOW_SECONDS", "60"))
+    else:
+        return await call_next(request)
+    client_ip = request.client.host if request.client else "unknown"
+    retry_after = consume_rate_limit(bucket, client_ip, max(1, limit), max(1, window))
+    if retry_after is not None:
+        return JSONResponse(
+            status_code=429,
+            content={"detail": "Too many requests. Please try again later."},
+            headers={"Retry-After": str(retry_after)},
+        )
+    return await call_next(request)
 
 @app.get("/health", tags=["operations"])
 def health() -> dict[str, str]:
