@@ -654,7 +654,7 @@ def get_me(creator: Annotated[Creator, Depends(get_current_creator)],
     creator = db.scalar(
         select(Creator).options(selectinload(Creator.links)).where(Creator.id == creator.id)
     )
-    return creator_to_response(creator, public_only=True)
+    return creator_to_response(creator)
 
 
 @app.get("/api/v1/creators/{username}", response_model=CreatorRead)
@@ -786,7 +786,7 @@ def track_link_click(link_id: int, db: Annotated[Session, Depends(get_db)]):
         or (_utc_datetime(link.publish_at) is not None and _utc_datetime(link.publish_at) > now)
         or (_utc_datetime(link.expires_at) is not None and _utc_datetime(link.expires_at) <= now)
     ):
-        raise HTTPException(status_code=404, detail="Link not found or not currently available")
+        raise HTTPException(status_code=404, detail="Link not found")
     db.add(LinkClick(link_id=link.id))
     db.commit()
     return RedirectResponse(url=link.url, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
