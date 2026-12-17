@@ -175,3 +175,48 @@ def test_creator_profile_update_is_owner_only_and_validated():
         json={"bio": "No token"},
     )
     assert unauthenticated.status_code == 401
+
+
+
+def test_creator_can_edit_own_link_but_not_another_creators_link():
+    owner_token = register_user("owner@example.com", "owner_user")
+    owner_headers = {"Authorization": f"Bearer {owner_token}"}
+    created = client.post(
+        "/api/v1/creators/owner_user/links",
+        json={"title": "Old title", "url": "https://old.example.com", "position": 0},
+        headers=owner_headers,
+    )
+    assert created.status_code == 201
+    link_id = created.json()["id"]
+
+    updated = client.patch(
+        f"/api/v1/links/{link_id}",
+        json={"title": "New title", "url": "https://new.example.com", "position": 1},
+        headers=owner_headers,
+    )
+    assert updated.status_code == 200
+    assert updated.json()["title"] == "New title"
+    assert updated.json()["url"] == "https://new.example.com"
+
+    other_token = register_user("other@example.com", "other_user")
+    denied = client.patch(
+        f"/api/v1/links/{link_id}",
+        json={"title": "Hijacked", "url": "https://attacker.example.com", "position": 0},
+        headers={"Authorization": f"Bearer {other_token}"},
+    )
+    assert denied.status_code == 403
+
+
+def test_null_profile_fields_do_not_overwrite_existing_values():
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+    before = client.get("/api/v1/auth/me", headers=headers).json()
+
+    updated = client.patch(
+        "/api/v1/creators/creator_one",
+        json={"display_name": None, "bio": None},
+        headers=headers,
+    )
+    assert updated.status_code == 200
+    assert updated.json()["display_name"] == before["display_name"]
+    assert updated.json()["bio"] == before["bio"]
