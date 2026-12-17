@@ -458,3 +458,63 @@ def test_lead_rate_limit_is_separate_and_returns_retry_after(monkeypatch):
     assert first.status_code == 201
     assert second.status_code == 429
     assert int(second.headers["Retry-After"]) >= 1
+
+
+def test_telegram_notification_is_sent_after_lead_is_saved(monkeypatch):
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+    client.patch("/api/v1/creators/creator_one/publish", headers=headers)
+    configured = client.put("/api/v1/creators/creator_one/telegram", json={"chat_id": "123456789"}, headers=headers)
+    assert configured.status_code == 200
+    assert configured.json() == {"configured": True}
+    assert "chat_id" not in client.get("/api/v1/creators/creator_one/telegram", headers=headers).json()
+    captured = {}
+    def fake_send(chat_id, visitor_name, visitor_email, message):
+        captured.update({"chat_id": chat_id, "visitor_name": visitor_name, "visitor_email": visitor_email, "message": message})
+    monkeypatch.setattr("app.main.send_telegram_notification", fake_send)
+    submitted = client.post(
+        "/api/v1/creators/creator_one/leads",
+        json={"visitor_name": "Morgan", "visitor_email": "morgan@example.com", "message": "I would like to work together."},
+    )
+    assert submitted.status_code == 201
+    assert captured["chat_id"] == "123456789"
+    assert captured["visitor_name"] == "Morgan"
+
+
+def test_telegram_failure_does_not_lose_saved_lead(monkeypatch):
+    from app.main import TelegramDeliveryError
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+    client.patch("/api/v1/creators/creator_one/publish", headers=headers)
+    client.put("/api/v1/creators/creator_one/telegram", json={"chat_id": "123456789"}, headers=headers)
+    def failing_send(*_args):
+        raise TelegramDeliveryError("simulated outage")
+    monkeypatch.setattr("app.main.send_telegram_notification", failing_send)
+    submitted = client.post(
+        "/api/v1/creators/creator_one/leads",
+        json={"visitor_name": "Morgan", "visitor_email": "morgan@example.com", "message": "I would like to work together."},
+    )
+    assert submitted.status_code == 201
+    assert len(client.get("/api/v1/creators/creator_one/leads", headers=headers).json()) == 1
+
+
+def test_telegram_missing_configuration_keeps_lead_and_settings_are_owner_only(monkeypatch):
+    from app.telegram import TelegramNotConfigured, send_telegram_notification
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    with pytest.raises(TelegramNotConfigured):
+        send_telegram_notification("123456789", "Morgan", "morgan@example.com", "Hello there.")
+    token = register_user()
+    owner_headers = {"Authorization": f"Bearer {token}"}
+    client.patch("/api/v1/creators/creator_one/publish", headers=owner_headers)
+    def should_not_send(*_args):
+        pytest.fail("notification must stay disabled without creator Telegram settings")
+    monkeypatch.setattr("app.main.send_telegram_notification", should_not_send)
+    submitted = client.post(
+        "/api/v1/creators/creator_one/leads",
+        json={"visitor_name": "Morgan", "visitor_email": "morgan@example.com", "message": "I would like to work together."},
+    )
+    assert submitted.status_code == 201
+    denied = client.put("/api/v1/creators/creator_one/telegram", json={"chat_id": "123456789"})
+    assert denied.status_code == 401
+    invalid = client.put("/api/v1/creators/creator_one/telegram", json={"chat_id": "bad"})
+    assert invalid.status_code == 401
