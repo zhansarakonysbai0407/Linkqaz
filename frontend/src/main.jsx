@@ -34,6 +34,8 @@ function DashboardApp() {
   const [aiDescription, setAiDescription] = useState("");
   const [aiSuggestion, setAiSuggestion] = useState("");
   const [leads, setLeads] = useState([]);
+  const [telegramChatId, setTelegramChatId] = useState("");
+  const [telegramConfigured, setTelegramConfigured] = useState(false);
 
   useEffect(() => {
     if (!token) return;
@@ -53,6 +55,9 @@ function DashboardApp() {
     api(`/api/v1/creators/${creator.username}/leads`, {}, token)
       .then(setLeads)
       .catch(() => setLeads([]));
+    api(`/api/v1/creators/${creator.username}/telegram`, {}, token)
+      .then(result => setTelegramConfigured(result.configured))
+      .catch(() => setTelegramConfigured(false));
   }, [creator?.id, creator?.username, token]);
 
   useEffect(() => {
@@ -80,6 +85,28 @@ function DashboardApp() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function saveTelegramSettings(event) {
+    event.preventDefault(); setBusy(true); setError(""); setNotice("");
+    try {
+      await api(`/api/v1/creators/${creator.username}/telegram`, {
+        method: "PUT", body: JSON.stringify({ chat_id: telegramChatId }),
+      }, token);
+      setTelegramConfigured(true); setTelegramChatId("");
+      setNotice("Telegram notifications are configured for new leads.");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function disableTelegramSettings() {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await api(`/api/v1/creators/${creator.username}/telegram`, { method: "DELETE" }, token);
+      setTelegramConfigured(false); setTelegramChatId("");
+      setNotice("Telegram notifications have been disabled.");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
   }
 
   async function generateBioSuggestion() {
@@ -207,6 +234,17 @@ function DashboardApp() {
             <div className={creator.is_published ? "status live" : "status"}>{creator.is_published ? "● Page is public" : "○ Draft page"}</div>
           </div>
           <div className="dashboard-grid">
+            <section className="panel telegram-panel">
+              <h2>Telegram notifications</h2>
+              <p className="muted">Get a private Telegram message when someone sends you an inquiry.</p>
+              <p className={telegramConfigured ? "telegram-status configured" : "telegram-status"}>{telegramConfigured ? "● Chat destination saved" : "○ Not configured"}</p>
+              <form className="link-form" onSubmit={saveTelegramSettings}>
+                <label>Telegram chat ID or @channel<input value={telegramChatId} onChange={e => setTelegramChatId(e.target.value)} placeholder="e.g. 123456789" minLength="5" maxLength="64" required /></label>
+                <button className="cta" disabled={busy || telegramChatId.trim().length < 5}>Save Telegram destination</button>
+              </form>
+              {telegramConfigured && <button type="button" className="secondary-action" onClick={disableTelegramSettings} disabled={busy}>Disable notifications</button>}
+              <p className="fine-print">The bot token is configured privately on the server. Your chat ID is not shown on your public profile.</p>
+            </section>
             <section className="panel leads-panel">
               <div className="panel-title"><h2>Lead inbox</h2><span>{leads.length} messages</span></div>
               {leads.length === 0 ? <p className="muted">No inquiries yet. Messages from your public page will appear here.</p> : leads.map(item => (
