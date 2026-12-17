@@ -15,13 +15,14 @@ test("creator can register, sign in, publish a page, track a click, and receive 
   const registrationResponsePromise = page.waitForResponse((response) =>
     response.url().endsWith("/api/v1/auth/register") && response.request().method() === "POST",
   );
+  const currentCreatorResponsePromise = page.waitForResponse((response) =>
+    response.url().endsWith("/api/v1/auth/me") && response.request().method() === "GET",
+  );
   await page.getByRole("button", { name: /Create my page/i }).click();
   const registrationResponse = await registrationResponsePromise;
   expect(registrationResponse.status(), await registrationResponse.text()).toBe(201);
 
-  const currentCreatorResponse = await page.waitForResponse((response) =>
-    response.url().endsWith("/api/v1/auth/me") && response.request().method() === "GET",
-  );
+  const currentCreatorResponse = await currentCreatorResponsePromise;
   expect(currentCreatorResponse.status(), await currentCreatorResponse.text()).toBe(200);
   await expect(page.locator(".dashboard-heading h1")).toContainText("Hey,");
   await expect(page.locator(".dashboard-heading h1")).toContainText("E2E");
