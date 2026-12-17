@@ -7,10 +7,13 @@ LinkQaz helps creators build a public mini-site, manage links, understand clicks
 ## MVP scope
 
 - Creator registration and sign-in with signed bearer tokens
-- Private creator dashboard for managing links
+- Private creator dashboard for managing links and profile details
 - Public creator page API: `GET /api/v1/creators/{username}`
-- AI bio generation (provider integration planned)
-- Click tracking, lead capture, and Telegram notifications (planned)
+- Public link redirect and click tracking: `GET /r/{link_id}`
+- Private creator analytics: `GET /api/v1/analytics`
+- AI bio generation through an authenticated OpenAI-compatible API endpoint
+- Public collaboration/contact form with owner-only lead inbox and status tracking
+- Optional Telegram bot notifications for new leads
 
 ## Architecture
 
@@ -30,12 +33,13 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
+alembic upgrade head
 uvicorn app.main:app --reload
 ```
 
 The API is available at http://localhost:8000 and Swagger UI at http://localhost:8000/docs.
 
-Set a strong random `JWT_SECRET` in `.env` before sharing the service. The fallback secret is for local development only. Set `APP_ENV=production` to make the API refuse startup when `JWT_SECRET` is missing.
+Set a random `JWT_SECRET` of at least 32 characters in `.env` before sharing the service. For AI bio generation, configure `AI_API_KEY` in the backend environment; `AI_BASE_URL` and `AI_MODEL` are optional. The fallback secret is for local development only. Set `APP_ENV=production` to make the API refuse startup when `JWT_SECRET` is missing, shorter than 32 characters, or still uses the example placeholder.
 
 ### Frontend
 
@@ -47,15 +51,26 @@ npm run dev
 
 The Vite app runs at http://localhost:5173. To use a hosted API, set `VITE_API_URL` in the frontend environment.
 
-### PostgreSQL with Docker
+### Full stack with Docker Compose
 
 From the repository root:
 
 ```bash
-docker compose up -d db
+docker compose up --build
 ```
 
-Set `DATABASE_URL=postgresql+psycopg://linkqaz:linkqaz_dev@localhost:5432/linkqaz` before starting the backend to use PostgreSQL.
+- Frontend: http://localhost:3000
+- API: http://localhost:8000
+- Swagger UI: http://localhost:8000/docs
+- PostgreSQL: localhost:5432
+
+Compose starts PostgreSQL, the FastAPI backend, and the React production build served by Nginx. The backend container applies Alembic migrations before starting FastAPI. For a shared or production environment, set strong `JWT_SECRET` and `POSTGRES_PASSWORD` values in the environment before starting the stack. The defaults are for local development only.
+
+To run only the database for a locally started backend, use `docker compose up -d db` and set `DATABASE_URL=postgresql+psycopg://linkqaz:linkqaz_dev@localhost:5432/linkqaz`.
+
+## Public creator pages
+
+Published creator pages are available in the React app at `/u/{username}`. The page loads the published creator profile from `GET /api/v1/creators/{username}` and displays the creator name, bio, and active links. Draft or unknown profiles show an unavailable state.
 
 ## Authentication API
 
@@ -64,23 +79,147 @@ Set `DATABASE_URL=postgresql+psycopg://linkqaz:linkqaz_dev@localhost:5432/linkqa
 | POST | `/api/v1/auth/register` | Create creator account and receive token |
 | POST | `/api/v1/auth/login` | Sign in and receive token |
 | GET | `/api/v1/auth/me` | Get the authenticated creator |
+| PATCH | `/api/v1/creators/{username}` | Update own display name and bio |
 | POST | `/api/v1/creators/{username}/links` | Add a link (owner only) |
+| PATCH | `/api/v1/creators/{username}/links/reorder` | Reorder all active links (owner only) |
 | PATCH | `/api/v1/creators/{username}/publish` | Publish creator page (owner only) |
 | GET | `/api/v1/creators/{username}` | Read a published public page |
+| GET | `/r/{link_id}` | Track a click and redirect to the destination |
+| GET | `/api/v1/analytics` | Read the authenticated creator's click summary |
+| POST | `/api/v1/ai/generate-bio` | Generate an editable AI bio draft (owner only) |
+| POST | `/api/v1/creators/{username}/leads` | Submit a public collaboration request |
+| GET | `/api/v1/leads` | List the authenticated creator's leads |
+| PATCH | `/api/v1/leads/{lead_id}` | Update a lead status (`new`, `contacted`, `closed`) |
+| GET | `/api/v1/creators/{username}/telegram` | Read own Telegram chat setting |
+| PATCH | `/api/v1/creators/{username}/telegram` | Set or clear own Telegram chat destination |
 | PATCH | `/api/v1/links/{link_id}` | Update own link |
 | DELETE | `/api/v1/links/{link_id}` | Delete own link |
 
 Send protected requests with `Authorization: Bearer <access_token>`.
 
+## API health check
+
+The API exposes a lightweight process health endpoint:
+
+```bash
+curl http://localhost:8000/health
+```
+
+Expected response:
+
+```json
+{"status":"ok","service":"linkqaz-api"}
+```
+
+This endpoint confirms that the FastAPI process is responding. It does not verify database readiness or the availability of optional external services.
+
+## Container health and startup order
+
+Docker Compose checks PostgreSQL with `pg_isready` and checks the API with `GET /ready`. The API readiness check verifies database connectivity; it does not depend on optional AI or Telegram providers. The frontend waits until the API reports healthy before starting.
+
+Inspect service health with:
+
+```bash
+docker compose ps
+docker compose logs backend
+curl -i http://localhost:8000/health
+curl -i http://localhost:8000/ready
+```
+
+`/health` is the process liveness endpoint. `/ready` is the dependency readiness endpoint and returns HTTP 503 when the database is unavailable.
+
+## Database migrations
+
+Run migration commands from the `backend` directory:
+
+```bash
+alembic current
+alembic history
+alembic upgrade head
+```
+
+To roll back one revision, use `alembic downgrade -1`. Review the target revision before downgrading: the initial `0001_initial` downgrade removes the LinkQaz tables and their stored data. Back up the database before any production migration or downgrade. Existing databases with the current tables can be upgraded by the initial migration without recreating those tables or deleting their rows.
+
+The database readiness endpoint executes a lightweight query and returns HTTP 503 if the database cannot respond:
+
+```bash
+curl -i http://localhost:8000/ready
+```
+
+Use `/health` for process liveness and `/ready` for database readiness.
+
+## Common authentication errors
+
+Protected endpoints require an access token in the `Authorization: Bearer <access_token>` header.
+
+| Situation | HTTP status | Example response |
+| --- | --- | --- |
+| Missing or invalid bearer token | 401 | `{"detail":"Valid authentication token required"}` |
+| Incorrect email or password | 401 | `{"detail":"Incorrect email or password"}` |
+| Attempt to manage another creator's page | 403 | `{"detail":"You can only manage your own creator page"}` |
+
+Do not expose tokens or passwords in bug reports, screenshots, or logs.
+
+## Project structure
+
+- `backend/app/` — FastAPI routes, request validation, authentication, and database models.
+- `backend/tests/` — backend automated tests and test fixtures.
+- `frontend/src/` — React application entry point and styles.
+- `frontend/` — Vite configuration, package scripts, and frontend container setup.
+- `.github/workflows/` — GitHub Actions workflows for continuous integration.
+
 ## Tests
+
+Run the backend tests from the repository root:
 
 ```bash
 cd backend
 pip install -r requirements.txt
-pytest -q
+python -m pytest -q
 ```
 
-GitHub Actions runs the backend test suite on pushes and pull requests that change backend files.
+The test suite uses isolated test database fixtures where applicable and should not require a production database. Schema migrations live in `backend/alembic/versions/` and are applied automatically by the backend Docker container. GitHub Actions also runs the backend test suite on pushes and pull requests that change backend files.
+
+## Backend environment variables
+
+Copy `backend/.env.example` to `backend/.env` for local development. Configure these values before starting the API:
+
+| Variable | Purpose | Guidance |
+| --- | --- | --- |
+| `DATABASE_URL` | SQLAlchemy database connection | SQLite is the local default; use a PostgreSQL URL for shared environments. |
+| `JWT_SECRET` | Signs access tokens | Replace the placeholder with a long, randomly generated secret. Never commit a real value. |
+| `APP_ENV` | Runtime environment | Set to `production` in production; the API then requires an explicitly configured JWT secret. |
+| `CORS_ORIGINS` | Browser origins allowed to call the API | Use comma-separated origins, for example `https://app.example.kz,https://admin.example.kz`. Whitespace around entries is ignored. |
+| `AI_API_KEY` | Optional AI bio provider key | Configure only on the backend; never expose it as a frontend variable. |
+| `AI_BASE_URL` | Optional OpenAI-compatible API base URL | Defaults to `https://api.openai.com/v1`. |
+| `AI_MODEL` | AI model name | Defaults to `gpt-4o-mini`. |
+| `TELEGRAM_BOT_TOKEN` | Optional Telegram bot credential | Configure in deployment secrets; never commit the real token. |
+| `TELEGRAM_CHAT_ID` | Optional shared Telegram fallback destination | Creators can set their own chat ID from the dashboard; this value is used only when they have not configured one. |
+
+
+Only include trusted frontend origins in `CORS_ORIGINS`. Do not include URL paths or trailing slashes in origin values.
+
+## Secret scanning and credential rotation
+
+The CI workflow runs Gitleaks against the checked-out Git history. Keep real credentials in local environment files or the deployment platform's secret store; commit only placeholder values in `.env.example` files. Never paste credentials into Issues, pull-request comments, screenshots, or logs.
+
+If a credential is exposed:
+1. Revoke or rotate it immediately with the provider (API key, Telegram bot token, database password, or JWT signing secret).
+2. Update the value in the deployment secret store and restart/redeploy affected services.
+3. Check provider audit logs for unexpected use and review the affected GitHub commits.
+4. Do not rewrite shared Git history without maintainer approval; removing a value from the latest commit does not invalidate the exposed credential.
+
+## Frontend security headers
+
+The Nginx frontend sends a Content Security Policy plus `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `Permissions-Policy` headers on both the application shell and static assets. The policy disables plugins and framing, restricts scripts to the same origin, and permits the local Docker API at `http://localhost:8000`.
+
+If `VITE_API_URL` points to a separate hosted API origin, add that exact origin to `connect-src` in `frontend/nginx.conf` before deployment. Do not use a broad wildcard. The current policy is a baseline for same-origin production routing and local Compose development, not proof that a public domain is deployed.
+
+The Docker Compose CI smoke test checks that the frontend returns the expected security headers:
+
+```bash
+curl -I http://localhost:3000/
+```
 
 ## Security and deployment notes
 
@@ -88,5 +227,5 @@ GitHub Actions runs the backend test suite on pushes and pull requests that chan
 - Protected creator and link mutations require a valid JWT and verify resource ownership.
 - Configure a unique, strong `JWT_SECRET`, HTTPS, production CORS origins, database backups, and secret storage before deployment.
 - JWT access tokens currently expire after 60 minutes; refresh-token and account-recovery flows are not implemented yet.
-- Google OAuth, AI provider integration, analytics aggregation, lead capture, Telegram notifications, database migrations, and production deployment remain planned work.
+- Google OAuth, analytics aggregation, and production deployment hardening remain planned work. Database schema changes are managed with Alembic; run `alembic upgrade head` from the `backend` directory before starting a production instance. Lead capture is stored in the database; Telegram delivery is optional and configured with `TELEGRAM_BOT_TOKEN`. Each creator can save their own Telegram chat ID in the dashboard; `TELEGRAM_CHAT_ID` remains an optional shared fallback destination. Telegram delivery failures do not discard submitted leads. AI bio generation requires `AI_API_KEY`; optional `AI_BASE_URL` and `AI_MODEL` configure an OpenAI-compatible provider. Keep provider credentials in the backend environment, never in frontend variables or source control.
 - Do not use the initial development configuration as a production service before security review and migration setup.

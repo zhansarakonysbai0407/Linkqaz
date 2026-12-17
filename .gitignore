@@ -20,6 +20,11 @@ dist/
 *.db
 *.sqlite3
 
+# Database backups (may contain personal data)
+backups/
+*.dump
+*.backup
+
 # Editors and OS
 .DS_Store
 .idea/

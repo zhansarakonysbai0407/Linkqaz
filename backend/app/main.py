@@ -6,22 +6,41 @@ from typing import Annotated
 from urllib.parse import urlparse
 
 import jwt
+import httpx
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi.responses import RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
-from .database import Base, Creator, CreatorLink, engine, get_db
+from .database import Base, Creator, CreatorLead, CreatorLink, LinkClick, engine, get_db
 
 load_dotenv()
-JWT_SECRET = os.getenv("JWT_SECRET")
-if os.getenv("APP_ENV") == "production" and (not JWT_SECRET or JWT_SECRET.startswith("replace-with-")):
-    raise RuntimeError("A strong JWT_SECRET must be configured in production")
-JWT_SECRET = JWT_SECRET or "local-development-secret-change-before-deploy"
+
+
+def parse_cors_origins(raw_origins: str | None) -> list[str]:
+    """Parse comma-separated CORS origins without whitespace or empty entries."""
+    origins = [origin.strip() for origin in (raw_origins or "").split(",") if origin.strip()]
+    return origins or ["http://localhost:5173"]
+def resolve_jwt_secret(configured_secret: str | None, app_env: str | None) -> str:
+    """Require a non-placeholder, sufficiently long signing secret in production."""
+    is_production = (app_env or "").strip().lower() == "production"
+    if is_production and (
+        not configured_secret
+        or not configured_secret.strip()
+        or len(configured_secret) < 32
+        or configured_secret.startswith("replace-with-")
+    ):
+        raise RuntimeError("A JWT_SECRET of at least 32 characters must be configured in production")
+    return configured_secret or "local-development-secret-change-before-deploy"
+
+
+JWT_SECRET = resolve_jwt_secret(os.getenv("JWT_SECRET"), os.getenv("APP_ENV"))
 JWT_ALGORITHM = "HS256"
 ACCESS_TOKEN_MINUTES = 60
 password_hash = PasswordHash.recommended()
@@ -30,7 +49,8 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    Base.metadata.create_all(bind=engine)
+    if (os.getenv("APP_ENV", "development").strip().lower() != "production"):
+        Base.metadata.create_all(bind=engine)
     yield
 
 
@@ -43,7 +63,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:5173").split(","),
+    allow_origins=parse_cors_origins(os.getenv("CORS_ORIGINS")),
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["*"],
@@ -66,8 +86,8 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: str
-    password: str
+    email: str = Field(min_length=5, max_length=255)
+    password: str = Field(min_length=8, max_length=128)
 
 
 class TokenResponse(BaseModel):
@@ -75,18 +95,104 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
 
 
+class BioGenerationRequest(BaseModel):
+    brief: str = Field(min_length=10, max_length=1000)
+    language: str = Field(default="English", min_length=2, max_length=40)
+    tone: str = Field(default="professional and friendly", min_length=3, max_length=80)
+
+
+class BioGenerationResponse(BaseModel):
+    bio: str
+
+
+
+
+class CreatorTelegramSettingsUpdate(BaseModel):
+    chat_id: str | None = Field(default=None, max_length=100)
+
+    @field_validator("chat_id")
+    @classmethod
+    def normalize_chat_id(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+
+class CreatorTelegramSettingsRead(BaseModel):
+    chat_id: str | None
+
+
+class LeadCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    email: str = Field(min_length=5, max_length=255)
+    message: str = Field(min_length=10, max_length=2000)
+    website: str = Field(default="", max_length=200)
+
+    @field_validator("name", "email", "message")
+    @classmethod
+    def trim_lead_fields(cls, value: str) -> str:
+        return value.strip()
+
+    @field_validator("email")
+    @classmethod
+    def validate_lead_email(cls, value: str) -> str:
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
+            raise ValueError("Enter a valid email address")
+        return value.lower()
+
+
+class LeadRead(BaseModel):
+    id: int
+    name: str
+    email: str
+    message: str
+    status: str
+    created_at: datetime
+
+
+class LeadCreatedResponse(BaseModel):
+    id: int
+    status: str
+
+
+class LeadUpdate(BaseModel):
+    status: str = Field(pattern=r"^(new|contacted|closed)$")
+
+
 class LinkCreate(BaseModel):
     title: str = Field(min_length=1, max_length=80)
     url: str = Field(min_length=8, max_length=2048)
     position: int = Field(default=0, ge=0)
 
+    @field_validator("title")
+    @classmethod
+    def normalize_title(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Link title cannot be blank")
+        return normalized
+
     @field_validator("url")
     @classmethod
     def validate_http_url(cls, value: str) -> str:
-        parsed = urlparse(value)
+        normalized = value.strip()
+        parsed = urlparse(normalized)
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
             raise ValueError("URL must be an absolute http or https URL")
-        return value
+        return normalized
+
+
+class CreatorProfileUpdate(BaseModel):
+    display_name: str | None = Field(default=None, min_length=1, max_length=100)
+    bio: str | None = Field(default=None, max_length=500)
+
+    @field_validator("display_name", "bio")
+    @classmethod
+    def trim_profile_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip()
 
 
 class LinkRead(BaseModel):
@@ -96,6 +202,21 @@ class LinkRead(BaseModel):
     url: str
     position: int
     is_active: bool
+
+
+class LinkOrderUpdate(BaseModel):
+    link_ids: list[int] = Field(default_factory=list, max_length=100)
+
+
+class AnalyticsLinkRead(BaseModel):
+    link_id: int
+    title: str
+    clicks: int
+
+
+class AnalyticsRead(BaseModel):
+    total_clicks: int
+    links: list[AnalyticsLinkRead]
 
 
 class CreatorRead(BaseModel):
@@ -158,9 +279,70 @@ def require_owner(creator: Creator, username: str) -> None:
         raise HTTPException(status_code=403, detail="You can only manage your own creator page")
 
 
+@app.post("/api/v1/ai/generate-bio", response_model=BioGenerationResponse, tags=["ai"])
+async def generate_creator_bio(
+    payload: BioGenerationRequest,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+):
+    """Generate an editable creator bio using an OpenAI-compatible chat completion API."""
+    api_key = os.getenv("AI_API_KEY", "").strip()
+    if not api_key:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="AI bio generation is not configured. Set AI_API_KEY on the backend.",
+        )
+    base_url = os.getenv("AI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+    model = os.getenv("AI_MODEL", "gpt-4o-mini")
+    prompt = (
+        "Write a concise creator bio for a public profile. Return only the bio, "
+        "without quotation marks or a heading. Maximum 500 characters. "
+        f"Language: {payload.language}. Tone: {payload.tone}. "
+        f"Creator username: {creator.username}. Creator name: {creator.display_name}. "
+        f"Creator details: {payload.brief}"
+    )
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.post(
+                f"{base_url}/chat/completions",
+                headers={"Authorization": f"Bearer {api_key}"},
+                json={
+                    "model": model,
+                    "messages": [
+                        {"role": "system", "content": "You write clear, authentic creator profile bios."},
+                        {"role": "user", "content": prompt},
+                    ],
+                    "temperature": 0.7,
+                    "max_tokens": 180,
+                },
+            )
+            response.raise_for_status()
+            result = response.json()
+        bio = result["choices"][0]["message"]["content"].strip()
+        if not bio:
+            raise ValueError("Empty AI response")
+        return BioGenerationResponse(bio=bio[:500])
+    except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError):
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="The AI provider could not generate a bio. Please try again.",
+        )
+
+
 @app.get("/health", tags=["operations"])
 def health() -> dict[str, str]:
     return {"status": "ok", "service": "linkqaz-api"}
+
+@app.get("/ready", tags=["operations"])
+def readiness(db: Annotated[Session, Depends(get_db)]) -> dict[str, str]:
+    """Report readiness only when the configured database can answer a query."""
+    try:
+        db.execute(select(1))
+    except SQLAlchemyError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database is not ready",
+        )
+    return {"status": "ready", "service": "linkqaz-api"}
 
 
 @app.post("/api/v1/auth/register", response_model=TokenResponse, status_code=201)
@@ -217,6 +399,167 @@ def get_creator(username: str, db: Annotated[Session, Depends(get_db)]):
     return creator_to_response(creator)
 
 
+
+
+@app.get("/api/v1/creators/{username}/telegram", response_model=CreatorTelegramSettingsRead, tags=["integrations"])
+def get_creator_telegram_settings(
+    username: str,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+):
+    require_owner(creator, username)
+    return CreatorTelegramSettingsRead(chat_id=creator.telegram_chat_id)
+
+
+@app.patch("/api/v1/creators/{username}/telegram", response_model=CreatorTelegramSettingsRead, tags=["integrations"])
+def update_creator_telegram_settings(
+    username: str,
+    payload: CreatorTelegramSettingsUpdate,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    require_owner(creator, username)
+    creator.telegram_chat_id = payload.chat_id
+    db.commit()
+    db.refresh(creator)
+    return CreatorTelegramSettingsRead(chat_id=creator.telegram_chat_id)
+
+
+async def notify_telegram_lead(creator: Creator, lead: CreatorLead) -> None:
+    """Send a best-effort Telegram notification; lead storage never depends on Telegram."""
+    bot_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = (creator.telegram_chat_id or os.getenv("TELEGRAM_CHAT_ID", "")).strip()
+    if not bot_token or not chat_id:
+        return
+    message_text = (
+        f"New LinkQaz lead for @{creator.username}\n"
+        f"Name: {lead.name}\nEmail: {lead.email}\n"
+        f"Message: {lead.message}"
+    )
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            response = await client.post(
+                f"https://api.telegram.org/bot{bot_token}/sendMessage",
+                json={"chat_id": chat_id, "text": message_text},
+            )
+            response.raise_for_status()
+    except httpx.HTTPError:
+        return
+
+
+@app.post("/api/v1/creators/{username}/leads", response_model=LeadCreatedResponse, status_code=201, tags=["leads"])
+async def create_creator_lead(
+    username: str,
+    payload: LeadCreate,
+    db: Annotated[Session, Depends(get_db)],
+):
+    creator = db.scalar(
+        select(Creator).where(Creator.username == username.lower(), Creator.is_published.is_(True))
+    )
+    if not creator:
+        raise HTTPException(status_code=404, detail="Published creator not found")
+    if payload.website.strip():
+        return LeadCreatedResponse(id=0, status="received")
+    lead = CreatorLead(
+        creator_id=creator.id,
+        name=payload.name,
+        email=payload.email,
+        message=payload.message,
+    )
+    db.add(lead)
+    db.commit()
+    db.refresh(lead)
+    await notify_telegram_lead(creator, lead)
+    return LeadCreatedResponse(id=lead.id, status=lead.status)
+
+
+@app.get("/api/v1/leads", response_model=list[LeadRead], tags=["leads"])
+def list_creator_leads(
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    return db.scalars(
+        select(CreatorLead)
+        .where(CreatorLead.creator_id == creator.id)
+        .order_by(CreatorLead.created_at.desc(), CreatorLead.id.desc())
+        .limit(200)
+    ).all()
+
+
+@app.patch("/api/v1/leads/{lead_id}", response_model=LeadRead, tags=["leads"])
+def update_creator_lead(
+    lead_id: int,
+    payload: LeadUpdate,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    lead = db.get(CreatorLead, lead_id)
+    if not lead:
+        raise HTTPException(status_code=404, detail="Lead not found")
+    if lead.creator_id != creator.id:
+        raise HTTPException(status_code=403, detail="You cannot manage another creator's leads")
+    lead.status = payload.status
+    db.commit()
+    db.refresh(lead)
+    return lead
+
+
+@app.get("/r/{link_id}", tags=["analytics"])
+def track_link_click(link_id: int, db: Annotated[Session, Depends(get_db)]):
+    link = db.get(CreatorLink, link_id)
+    if not link or not link.is_active:
+        raise HTTPException(status_code=404, detail="Link not found")
+    db.add(LinkClick(link_id=link.id))
+    db.commit()
+    return RedirectResponse(url=link.url, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
+
+
+@app.get("/api/v1/analytics", response_model=AnalyticsRead, tags=["analytics"])
+def get_creator_analytics(
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    rows = db.execute(
+        select(
+            CreatorLink.id,
+            CreatorLink.title,
+            func.count(LinkClick.id).label("clicks"),
+        )
+        .outerjoin(LinkClick, LinkClick.link_id == CreatorLink.id)
+        .where(CreatorLink.creator_id == creator.id)
+        .group_by(CreatorLink.id, CreatorLink.title, CreatorLink.position)
+        .order_by(CreatorLink.position, CreatorLink.id)
+    ).all()
+    links = [
+        AnalyticsLinkRead(link_id=row.id, title=row.title, clicks=row.clicks)
+        for row in rows
+    ]
+    return AnalyticsRead(total_clicks=sum(item.clicks for item in links), links=links)
+
+
+@app.patch("/api/v1/creators/{username}", response_model=CreatorRead)
+def update_creator_profile(
+    username: str,
+    payload: CreatorProfileUpdate,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    require_owner(creator, username)
+    changes = {
+        field: value
+        for field, value in payload.model_dump(exclude_unset=True).items()
+        if value is not None
+    }
+    if "display_name" in changes and not changes["display_name"]:
+        raise HTTPException(status_code=422, detail="Display name cannot be blank")
+    for field, value in changes.items():
+        setattr(creator, field, value)
+    db.commit()
+    refreshed = db.scalar(
+        select(Creator).options(selectinload(Creator.links)).where(Creator.id == creator.id)
+    )
+    return creator_to_response(refreshed)
+
+
 @app.patch("/api/v1/creators/{username}/publish", response_model=CreatorRead)
 def publish_creator(
     username: str,
@@ -225,6 +568,35 @@ def publish_creator(
 ):
     require_owner(creator, username)
     creator.is_published = True
+    db.commit()
+    refreshed = db.scalar(
+        select(Creator).options(selectinload(Creator.links)).where(Creator.id == creator.id)
+    )
+    return creator_to_response(refreshed)
+
+
+@app.patch("/api/v1/creators/{username}/links/reorder", response_model=CreatorRead)
+def reorder_creator_links(
+    username: str,
+    payload: LinkOrderUpdate,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    require_owner(creator, username)
+    links = db.scalars(
+        select(CreatorLink)
+        .where(CreatorLink.creator_id == creator.id, CreatorLink.is_active.is_(True))
+        .order_by(CreatorLink.position, CreatorLink.id)
+    ).all()
+    current_ids = [link.id for link in links]
+    if len(payload.link_ids) != len(set(payload.link_ids)) or set(payload.link_ids) != set(current_ids):
+        raise HTTPException(
+            status_code=422,
+            detail="link_ids must contain every active link exactly once",
+        )
+    links_by_id = {link.id: link for link in links}
+    for position, link_id in enumerate(payload.link_ids):
+        links_by_id[link_id].position = position
     db.commit()
     refreshed = db.scalar(
         select(Creator).options(selectinload(Creator.links)).where(Creator.id == creator.id)

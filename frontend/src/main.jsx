@@ -14,13 +14,97 @@ async function api(path, options = {}, token = "") {
     },
   });
   if (!response.ok) {
+    if (response.status === 401 && token) {
+      localStorage.removeItem("linkqaz_token");
+      window.dispatchEvent(new Event("linkqaz:session-expired"));
+    }
     const body = await response.json().catch(() => ({}));
     throw new Error(body.detail || "Something went wrong. Please try again.");
   }
   return response.status === 204 ? null : response.json();
 }
 
-function App() {
+export function PublicProfile({ username }) {
+  const [creator, setCreator] = useState(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [leadForm, setLeadForm] = useState({ name: "", email: "", message: "", website: "" });
+  const [leadBusy, setLeadBusy] = useState(false);
+  const [leadSent, setLeadSent] = useState(false);
+  const [leadError, setLeadError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    api(`/api/v1/creators/${encodeURIComponent(username)}`)
+      .then((profile) => { if (active) setCreator(profile); })
+      .catch((err) => { if (active) setError(err.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [username]);
+
+  async function submitLead(event) {
+    event.preventDefault();
+    setLeadBusy(true); setLeadError("");
+    try {
+      await api("/api/v1/creators/" + encodeURIComponent(username) + "/leads", {
+        method: "POST", body: JSON.stringify(leadForm),
+      });
+      setLeadSent(true);
+      setLeadForm({ name: "", email: "", message: "", website: "" });
+    } catch (err) { setLeadError(err.message); }
+    finally { setLeadBusy(false); }
+  }
+
+  return (
+    <main className="public-page">
+      <a className="brand public-brand" href="/"><span className="brand-mark">L</span> linkqaz</a>
+      {loading ? <p className="public-message">Loading creator page…</p> : error ? (
+        <section className="public-card public-empty">
+          <p className="eyebrow">LINKQAZ CREATOR</p>
+          <h1>Page unavailable.</h1>
+          <p className="muted">{error}</p>
+          <a className="cta" href="/">Create your own page ↗</a>
+        </section>
+      ) : (
+        <section className="public-card">
+          <div className="avatar-mark">{(creator.display_name || creator.username).trim().charAt(0).toUpperCase()}</div>
+          <p className="eyebrow">CREATOR ON LINKQAZ</p>
+          <h1>{creator.display_name}</h1>
+          {creator.bio && <p className="public-bio">{creator.bio}</p>}
+          <div className="public-links">
+            {creator.links.length ? creator.links.map((item) => (
+              <a className="public-link-card" key={item.id} href={`${API}/r/${item.id}`} target="_blank" rel="noopener noreferrer">
+                <span>{item.title}</span><span aria-hidden="true">↗</span>
+              </a>
+            )) : <p className="muted">This creator hasn't added any links yet.</p>}
+          </div>
+          <section className="contact-card">
+            <p className="eyebrow">LET'S WORK TOGETHER</p>
+            <h2>Contact {creator.display_name}</h2>
+            {leadSent ? (
+              <div className="lead-success" role="status">
+                <strong>Message sent successfully.</strong>
+                <p className="muted">Thank you for reaching out. The creator will contact you using the email you provided.</p>
+              </div>
+            ) : (
+              <form onSubmit={submitLead} className="public-lead-form">
+                <label>Your name<input value={leadForm.name} onChange={e => setLeadForm({ ...leadForm, name: e.target.value })} maxLength="100" required /></label>
+                <label>Email address<input type="email" value={leadForm.email} onChange={e => setLeadForm({ ...leadForm, email: e.target.value })} maxLength="255" required /></label>
+                <label>How can we collaborate?<textarea value={leadForm.message} onChange={e => setLeadForm({ ...leadForm, message: e.target.value })} minLength="10" maxLength="2000" rows="4" placeholder="Tell the creator a little about your project..." required /></label>
+                <label className="honeypot" aria-hidden="true">Website<input tabIndex="-1" autoComplete="off" value={leadForm.website} onChange={e => setLeadForm({ ...leadForm, website: e.target.value })} /></label>
+                {leadError && <p className="feedback error" role="alert">{leadError}</p>}
+                <button className="cta full" disabled={leadBusy}>{leadBusy ? "Sending..." : "Send collaboration request ↗"}</button>
+              </form>
+            )}
+          </section>
+          <p className="public-footer">Made with <a href="/">LinkQaz</a></p>
+        </section>
+      )}
+    </main>
+  );
+}
+
+export function DashboardApp() {
   const [token, setToken] = useState(() => localStorage.getItem("linkqaz_token") || "");
   const [creator, setCreator] = useState(null);
   const [mode, setMode] = useState("register");
@@ -29,11 +113,42 @@ function App() {
   const [notice, setNotice] = useState("");
   const [auth, setAuth] = useState({ email: "", password: "", username: "", display_name: "" });
   const [link, setLink] = useState({ title: "", url: "" });
+  const [profile, setProfile] = useState({ display_name: "", bio: "" });
+  const [aiBrief, setAiBrief] = useState("");
+  const [aiLanguage, setAiLanguage] = useState("English");
+  const [aiTone, setAiTone] = useState("professional and friendly");
+  const [aiBusy, setAiBusy] = useState(false);
+  const [editingLink, setEditingLink] = useState(null);
+  const [analytics, setAnalytics] = useState({ total_clicks: 0, links: [] });
+  const [leads, setLeads] = useState([]);
+  const [telegramChatId, setTelegramChatId] = useState("");
+
+  useEffect(() => {
+    function handleSessionExpired() {
+      setToken("");
+      setCreator(null);
+      setLeads([]);
+      setAnalytics({ total_clicks: 0, links: [] });
+      setTelegramChatId("");
+      setProfile({ display_name: "", bio: "" });
+      setEditingLink(null);
+      setError("Your session expired. Please sign in again.");
+      setNotice("");
+    }
+    window.addEventListener("linkqaz:session-expired", handleSessionExpired);
+    return () => window.removeEventListener("linkqaz:session-expired", handleSessionExpired);
+  }, []);
 
   useEffect(() => {
     if (!token) return;
     api("/api/v1/auth/me", {}, token)
-      .then(setCreator)
+      .then((data) => {
+        setCreator(data);
+        setProfile({ display_name: data.display_name, bio: data.bio || "" });
+        api("/api/v1/analytics", {}, token).then(setAnalytics).catch(() => {});
+        api("/api/v1/leads", {}, token).then(setLeads).catch(() => {});
+        api("/api/v1/creators/" + data.username + "/telegram", {}, token).then(settings => setTelegramChatId(settings.chat_id || "")).catch(() => {});
+      })
       .catch(() => {
         localStorage.removeItem("linkqaz_token");
         setToken("");
@@ -71,8 +186,101 @@ function App() {
       }, token);
       const updated = await api("/api/v1/auth/me", {}, token);
       setCreator(updated);
+      setAnalytics(await api("/api/v1/analytics", {}, token));
       setLink({ title: "", url: "" });
       setNotice("Link added successfully.");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function saveProfile(event) {
+    event.preventDefault();
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const updated = await api(`/api/v1/creators/${creator.username}`, {
+        method: "PATCH",
+        body: JSON.stringify(profile),
+      }, token);
+      setCreator(updated);
+      setProfile({ display_name: updated.display_name, bio: updated.bio || "" });
+      setNotice("Profile updated successfully.");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function saveTelegramSettings(event) {
+    event.preventDefault();
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await api("/api/v1/creators/" + creator.username + "/telegram", {
+        method: "PATCH",
+        body: JSON.stringify({ chat_id: telegramChatId.trim() || null }),
+      }, token);
+      setTelegramChatId(result.chat_id || "");
+      setNotice(result.chat_id ? "Telegram destination saved. New leads will be sent to this chat." : "Creator-specific Telegram destination removed.");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function updateLeadStatus(leadId, status) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const updated = await api("/api/v1/leads/" + leadId, {
+        method: "PATCH", body: JSON.stringify({ status }),
+      }, token);
+      setLeads(current => current.map(item => item.id === leadId ? updated : item));
+      setNotice("Lead status updated.");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function generateBio() {
+    setAiBusy(true); setError(""); setNotice("");
+    try {
+      const result = await api("/api/v1/ai/generate-bio", {
+        method: "POST",
+        body: JSON.stringify({ brief: aiBrief, language: aiLanguage, tone: aiTone }),
+      }, token);
+      setProfile(current => ({ ...current, bio: result.bio }));
+      setNotice("AI bio generated. Review it and save your profile.");
+    } catch (err) { setError(err.message); }
+    finally { setAiBusy(false); }
+  }
+
+  async function saveLink(event) {
+    event.preventDefault();
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await api(`/api/v1/links/${editingLink.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          title: editingLink.title,
+          url: editingLink.url,
+          position: editingLink.position,
+        }),
+      }, token);
+      setCreator(await api("/api/v1/auth/me", {}, token));
+      setAnalytics(await api("/api/v1/analytics", {}, token));
+      setEditingLink(null);
+      setNotice("Link updated successfully.");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function reorderLinks(linkId, direction) {
+    const currentIds = creator.links.map(item => item.id);
+    const index = currentIds.indexOf(linkId);
+    const targetIndex = index + direction;
+    if (index < 0 || targetIndex < 0 || targetIndex >= currentIds.length) return;
+    [currentIds[index], currentIds[targetIndex]] = [currentIds[targetIndex], currentIds[index]];
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const updated = await api(`/api/v1/creators/${creator.username}/links/reorder`, {
+        method: "PATCH",
+        body: JSON.stringify({ link_ids: currentIds }),
+      }, token);
+      setCreator(updated);
+      setNotice("Link order saved.");
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
   }
@@ -92,6 +300,7 @@ function App() {
     try {
       await api(`/api/v1/links/${id}`, { method: "DELETE" }, token);
       setCreator(await api("/api/v1/auth/me", {}, token));
+      setAnalytics(await api("/api/v1/analytics", {}, token));
       setNotice("Link removed.");
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
@@ -144,8 +353,33 @@ function App() {
             <section className="panel">
               <h2>Your page</h2>
               <p className="muted">Your public username is <strong>@{creator.username}</strong>.</p>
-              {creator.is_published ? <a className="public-link" href={`${API}/api/v1/creators/${creator.username}`} target="_blank" rel="noreferrer">View public profile ↗</a> : <button className="cta" onClick={publishPage} disabled={busy}>Publish page ↗</button>}
-              <p className="fine-print">Public profile API: /api/v1/creators/{creator.username}</p>
+              {creator.is_published ? <a className="public-link" href={`/u/${creator.username}`} target="_blank" rel="noreferrer">View your public page ↗</a> : <button className="cta" onClick={publishPage} disabled={busy}>Publish page ↗</button>}
+              <p className="fine-print">Your public page: /u/{creator.username}</p>
+            </section>
+            <section className="panel analytics-panel">
+              <div className="panel-title"><h2>Link performance</h2><span>All time</span></div>
+              <div className="analytics-total"><strong>{analytics.total_clicks}</strong><span>Total clicks</span></div>
+              {analytics.links.length ? analytics.links.map(item => (
+                <div className="analytics-row" key={item.link_id}>
+                  <span>{item.title}</span><strong>{item.clicks}</strong>
+                </div>
+              )) : <p className="muted">Clicks will appear here when visitors open your public links.</p>}
+            </section>
+            <section className="panel">
+              <h2>Edit your profile</h2>
+              <form onSubmit={saveProfile} className="link-form">
+                <label>Display name<input value={profile.display_name} onChange={e => setProfile({ ...profile, display_name: e.target.value })} minLength="1" maxLength="100" required /></label>
+                <label>Describe yourself for AI<input value={aiBrief} onChange={e => setAiBrief(e.target.value)} maxLength="1000" placeholder="I am a photographer who creates travel content..." /></label>
+                <div className="ai-options">
+                  <label>Language<select value={aiLanguage} onChange={e => setAiLanguage(e.target.value)}><option>English</option><option>Russian</option><option>Kazakh</option></select></label>
+                  <label>Tone<select value={aiTone} onChange={e => setAiTone(e.target.value)}><option>professional and friendly</option><option>creative and energetic</option><option>minimal and elegant</option><option>warm and personal</option></select></label>
+                </div>
+                <button type="button" className="cta" onClick={generateBio} disabled={busy || aiBusy || aiBrief.trim().length < 10}>{aiBusy ? "Generating..." : "Generate bio with AI ✦"}</button>
+                <p className="fine-print">AI creates a draft. Review and edit it before saving your profile.</p>
+                <label>Bio<textarea value={profile.bio} onChange={e => setProfile({ ...profile, bio: e.target.value })} maxLength="500" rows="4" placeholder="Tell visitors a little about yourself..." /></label>
+                <p className="fine-print">{profile.bio.length}/500 characters</p>
+                <button className="cta" disabled={busy}>Save profile</button>
+              </form>
             </section>
             <section className="panel">
               <h2>Add a link</h2>
@@ -155,12 +389,57 @@ function App() {
                 <button className="cta" disabled={busy}>Add link +</button>
               </form>
             </section>
+            <section className="panel">
+              <h2>Telegram notifications</h2>
+              <p className="muted">Connect your own Telegram chat to receive new collaboration requests. Start your LinkQaz bot first, then paste your chat ID here.</p>
+              <form onSubmit={saveTelegramSettings} className="link-form">
+                <label>Telegram chat ID<input value={telegramChatId} onChange={e => setTelegramChatId(e.target.value)} maxLength="100" placeholder="Example: 123456789" /></label>
+                <button className="cta" disabled={busy}>Save Telegram settings</button>
+              </form>
+              <p className="fine-print">Your chat ID is private to your account. The bot token remains stored only in the backend environment.</p>
+            </section>
+            <section className="panel links-panel leads-panel">
+              <div className="panel-title"><h2>Collaboration requests</h2><span>{leads.length} requests</span></div>
+              {leads.length === 0 ? <p className="muted">New messages from your public creator page will appear here.</p> : leads.map(lead => (
+                <article className="lead-item" key={lead.id}>
+                  <div className="lead-item-heading">
+                    <div><strong>{lead.name}</strong><a href={"mailto:" + lead.email}>{lead.email}</a></div>
+                    <span className={"lead-status " + lead.status}>{lead.status}</span>
+                  </div>
+                  <p>{lead.message}</p>
+                  <div className="lead-item-footer">
+                    <time>{new Date(lead.created_at).toLocaleString()}</time>
+                    <select aria-label={"Status for request from " + lead.name} value={lead.status} onChange={e => updateLeadStatus(lead.id, e.target.value)} disabled={busy}>
+                      <option value="new">New</option><option value="contacted">Contacted</option><option value="closed">Closed</option>
+                    </select>
+                  </div>
+                </article>
+              ))}
+            </section>
             <section className="panel links-panel">
               <div className="panel-title"><h2>Your links</h2><span>{creator.links.length} links</span></div>
               {creator.links.length === 0 ? <p className="muted">No links yet. Add your first one above.</p> : creator.links.map(item => (
                 <div className="managed-link" key={item.id}>
-                  <div><strong>{item.title}</strong><a href={item.url} target="_blank" rel="noreferrer">{item.url}</a></div>
-                  <button className="remove-button" onClick={() => removeLink(item.id)} disabled={busy} aria-label={`Remove ${item.title}`}>Remove</button>
+                  {editingLink?.id === item.id ? (
+                    <form className="inline-edit-form" onSubmit={saveLink}>
+                      <input aria-label="Link title" value={editingLink.title} onChange={e => setEditingLink({ ...editingLink, title: e.target.value })} maxLength="80" required />
+                      <input aria-label="Link URL" type="url" value={editingLink.url} onChange={e => setEditingLink({ ...editingLink, url: e.target.value })} required />
+                      <div className="inline-actions">
+                        <button className="save-small" disabled={busy}>Save</button>
+                        <button type="button" className="cancel-small" onClick={() => setEditingLink(null)}>Cancel</button>
+                      </div>
+                    </form>
+                  ) : (
+                    <>
+                      <div><strong>{item.title}</strong><a href={item.url} target="_blank" rel="noreferrer">{item.url}</a></div>
+                      <div className="managed-actions">
+                        <button className="order-button" onClick={() => reorderLinks(item.id, -1)} disabled={busy || creator.links[0]?.id === item.id} aria-label={`Move ${item.title} up`}>↑</button>
+                        <button className="order-button" onClick={() => reorderLinks(item.id, 1)} disabled={busy || creator.links[creator.links.length - 1]?.id === item.id} aria-label={`Move ${item.title} down`}>↓</button>
+                        <button className="edit-button" onClick={() => setEditingLink({ ...item })} disabled={busy}>Edit</button>
+                        <button className="remove-button" onClick={() => removeLink(item.id)} disabled={busy} aria-label={`Remove ${item.title}`}>Remove</button>
+                      </div>
+                    </>
+                  )}
                 </div>
               ))}
             </section>
@@ -174,4 +453,13 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")).render(<App />);
+export function App() {
+  const publicMatch = window.location.pathname.match(/^\/u\/([a-zA-Z0-9_]{3,40})\/?$/);
+  return publicMatch ? <PublicProfile username={publicMatch[1]} /> : <DashboardApp />;
+}
+
+
+export { api };
+
+const rootElement = document.getElementById("root");
+if (rootElement) createRoot(rootElement).render(<App />);

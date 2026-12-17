@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: linkqaz
       POSTGRES_USER: linkqaz
-      POSTGRES_PASSWORD: linkqaz_dev
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-linkqaz_dev}
     ports:
       - "5432:5432"
     volumes:
@@ -16,6 +16,48 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: linkqaz-api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg://linkqaz:${POSTGRES_PASSWORD:-linkqaz_dev}@db:5432/linkqaz
+      JWT_SECRET: ${JWT_SECRET:-local-development-secret-change-before-deploy}
+      APP_ENV: ${APP_ENV:-development}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_BASE_URL: ${AI_BASE_URL:-https://api.openai.com/v1}
+      AI_MODEL: ${AI_MODEL:-gpt-4o-mini}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
+    container_name: linkqaz-web
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      backend:
+        condition: service_healthy
 
 volumes:
   linkqaz_postgres_data:
