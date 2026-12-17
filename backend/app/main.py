@@ -284,6 +284,14 @@ class LinkCreate(BaseModel):
 class CreatorProfileUpdate(BaseModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=100)
     bio: str | None = Field(default=None, max_length=500)
+    theme: str | None = Field(default=None, max_length=20)
+
+    @field_validator("theme")
+    @classmethod
+    def validate_theme(cls, value: str | None) -> str | None:
+        if value is not None and value not in {"classic", "ocean", "sunset"}:
+            raise ValueError("Theme must be classic, ocean, or sunset")
+        return value
 
     @field_validator("display_name", "bio")
     @classmethod
@@ -336,6 +344,7 @@ class CreatorRead(BaseModel):
     username: str
     display_name: str
     bio: str
+    theme: str = "classic"
     is_published: bool
     links: list[LinkRead]
 
@@ -350,6 +359,7 @@ def creator_to_response(creator: Creator) -> CreatorRead:
         username=creator.username,
         display_name=creator.display_name,
         bio=creator.bio,
+        theme=creator.theme or "classic",
         is_published=creator.is_published,
         links=[LinkRead.model_validate(link) for link in active_links],
     )
