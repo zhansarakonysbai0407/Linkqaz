@@ -179,7 +179,7 @@ Copy `backend/.env.example` to `backend/.env` for local development. Configure t
 | `AI_BASE_URL` | Optional OpenAI-compatible API base URL | Defaults to `https://api.openai.com/v1`. |
 | `AI_MODEL` | AI model name | Defaults to `gpt-4o-mini`. |
 | `TELEGRAM_BOT_TOKEN` | Optional Telegram bot credential | Configure in deployment secrets; never commit the real token. |
-| `TELEGRAM_CHAT_ID` | Telegram notification destination | Required together with `TELEGRAM_BOT_TOKEN`; currently a shared destination for creator lead alerts. |
+| `TELEGRAM_CHAT_ID` | Optional shared Telegram fallback destination | Creators can set their own chat ID from the dashboard; this value is used only when they have not configured one. |
 
 
 Only include trusted frontend origins in `CORS_ORIGINS`. Do not include URL paths or trailing slashes in origin values.
