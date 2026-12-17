@@ -119,7 +119,7 @@ class LeadCreate(BaseModel):
     @field_validator("email")
     @classmethod
     def validate_lead_email(cls, value: str) -> str:
-        if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", value):
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
             raise ValueError("Enter a valid email address")
         return value.lower()
 
@@ -389,8 +389,8 @@ async def notify_telegram_lead(creator: Creator, lead: CreatorLead) -> None:
     if not bot_token or not chat_id:
         return
     message_text = (
-        f"New LinkQaz lead for @{creator.username}\\n"
-        f"Name: {lead.name}\\nEmail: {lead.email}\\n"
+        f"New LinkQaz lead for @{creator.username}\n"
+        f"Name: {lead.name}\nEmail: {lead.email}\n"
         f"Message: {lead.message}"
     )
     try:
