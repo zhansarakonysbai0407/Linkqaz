@@ -129,3 +129,49 @@ def test_creator_cannot_manage_another_creators_links():
     other_headers = {"Authorization": f"Bearer {other_token}"}
     denied = client.delete(f"/api/v1/links/{link_id}", headers=other_headers)
     assert denied.status_code == 403
+
+
+
+def test_creator_can_update_own_profile_and_public_page():
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+
+    updated = client.patch(
+        "/api/v1/creators/creator_one",
+        json={"display_name": "Creator Updated", "bio": "Designer based in Almaty."},
+        headers=headers,
+    )
+    assert updated.status_code == 200
+    assert updated.json()["display_name"] == "Creator Updated"
+    assert updated.json()["bio"] == "Designer based in Almaty."
+
+    published = client.patch("/api/v1/creators/creator_one/publish", headers=headers)
+    assert published.status_code == 200
+    public_page = client.get("/api/v1/creators/creator_one")
+    assert public_page.status_code == 200
+    assert public_page.json()["bio"] == "Designer based in Almaty."
+
+
+def test_creator_profile_update_is_owner_only_and_validated():
+    owner_token = register_user("owner@example.com", "owner_user")
+    other_token = register_user("other@example.com", "other_user")
+
+    denied = client.patch(
+        "/api/v1/creators/owner_user",
+        json={"bio": "Not my profile"},
+        headers={"Authorization": f"Bearer {other_token}"},
+    )
+    assert denied.status_code == 403
+
+    invalid = client.patch(
+        "/api/v1/creators/owner_user",
+        json={"display_name": ""},
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert invalid.status_code == 422
+
+    unauthenticated = client.patch(
+        "/api/v1/creators/owner_user",
+        json={"bio": "No token"},
+    )
+    assert unauthenticated.status_code == 401
