@@ -127,6 +127,11 @@ function DashboardApp() {
     function handleSessionExpired() {
       setToken("");
       setCreator(null);
+      setLeads([]);
+      setAnalytics({ total_clicks: 0, links: [] });
+      setTelegramChatId("");
+      setProfile({ display_name: "", bio: "" });
+      setEditingLink(null);
       setError("Your session expired. Please sign in again.");
       setNotice("");
     }
