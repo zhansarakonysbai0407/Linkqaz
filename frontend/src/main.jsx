@@ -121,6 +121,9 @@ export function DashboardApp() {
   const [editingLink, setEditingLink] = useState(null);
   const [analytics, setAnalytics] = useState({ total_clicks: 0, links: [] });
   const [leads, setLeads] = useState([]);
+  const [leadStatusFilter, setLeadStatusFilter] = useState("all");
+  const [leadFromDate, setLeadFromDate] = useState("");
+  const [leadToDate, setLeadToDate] = useState("");
   const [telegramChatId, setTelegramChatId] = useState("");
 
   useEffect(() => {
@@ -234,6 +237,18 @@ export function DashboardApp() {
     finally { setBusy(false); }
   }
 
+  async function saveLeadNote(leadId, internalNotes) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const updated = await api("/api/v1/leads/" + leadId, {
+        method: "PATCH", body: JSON.stringify({ internal_notes: internalNotes }),
+      }, token);
+      setLeads(current => current.map(item => item.id === leadId ? updated : item));
+      setNotice("Private note saved.");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
   async function generateBio() {
     setAiBusy(true); setError(""); setNotice("");
     try {
@@ -310,6 +325,14 @@ export function DashboardApp() {
     localStorage.removeItem("linkqaz_token");
     setToken(""); setCreator(null); setNotice("You have signed out.");
   }
+
+  const visibleLeads = leads.filter(lead => {
+    if (leadStatusFilter !== "all" && lead.status !== leadStatusFilter) return false;
+    const created = new Date(lead.created_at);
+    if (leadFromDate && created < new Date(leadFromDate + "T00:00:00")) return false;
+    if (leadToDate && created > new Date(leadToDate + "T23:59:59.999")) return false;
+    return true;
+  });
 
   return (
     <main className="page">
@@ -399,19 +422,36 @@ export function DashboardApp() {
               <p className="fine-print">Your chat ID is private to your account. The bot token remains stored only in the backend environment.</p>
             </section>
             <section className="panel links-panel leads-panel">
-              <div className="panel-title"><h2>Collaboration requests</h2><span>{leads.length} requests</span></div>
-              {leads.length === 0 ? <p className="muted">New messages from your public creator page will appear here.</p> : leads.map(lead => (
+              <div className="panel-title"><h2>Collaboration requests</h2><span>{visibleLeads.length} of {leads.length} requests</span></div>
+              <div className="lead-filters">
+                <label>Status
+                  <select aria-label="Filter leads by status" value={leadStatusFilter} onChange={e => setLeadStatusFilter(e.target.value)}>
+                    <option value="all">All statuses</option><option value="new">New</option><option value="contacted">Contacted</option><option value="qualified">Qualified</option><option value="archived">Archived</option><option value="closed">Closed</option>
+                  </select>
+                </label>
+                <label>From
+                  <input aria-label="Leads from date" type="date" value={leadFromDate} onChange={e => setLeadFromDate(e.target.value)} />
+                </label>
+                <label>To
+                  <input aria-label="Leads to date" type="date" value={leadToDate} onChange={e => setLeadToDate(e.target.value)} />
+                </label>
+              </div>
+              {leads.length === 0 ? <p className="muted">New messages from your public creator page will appear here.</p> : visibleLeads.length === 0 ? <p className="muted">No requests match these filters.</p> : visibleLeads.map(lead => (
                 <article className="lead-item" key={lead.id}>
                   <div className="lead-item-heading">
                     <div><strong>{lead.name}</strong><a href={"mailto:" + lead.email}>{lead.email}</a></div>
                     <span className={"lead-status " + lead.status}>{lead.status}</span>
                   </div>
                   <p>{lead.message}</p>
+                  <label className="lead-note">Private internal note<textarea aria-label={"Private note for " + lead.name} value={lead.internal_notes || ""} onChange={e => setLeads(current => current.map(item => item.id === lead.id ? { ...item, internal_notes: e.target.value } : item))} maxLength="2000" rows="2" placeholder="Only visible to you..." /></label>
                   <div className="lead-item-footer">
                     <time>{new Date(lead.created_at).toLocaleString()}</time>
-                    <select aria-label={"Status for request from " + lead.name} value={lead.status} onChange={e => updateLeadStatus(lead.id, e.target.value)} disabled={busy}>
-                      <option value="new">New</option><option value="contacted">Contacted</option><option value="closed">Closed</option>
-                    </select>
+                    <div className="lead-item-actions">
+                      <select aria-label={"Status for request from " + lead.name} value={lead.status} onChange={e => updateLeadStatus(lead.id, e.target.value)} disabled={busy}>
+                        <option value="new">New</option><option value="contacted">Contacted</option><option value="qualified">Qualified</option><option value="archived">Archived</option><option value="closed">Closed</option>
+                      </select>
+                      <button className="save-small" type="button" onClick={() => saveLeadNote(lead.id, lead.internal_notes || "")} disabled={busy}>Save note</button>
+                    </div>
                   </div>
                 </article>
               ))}
