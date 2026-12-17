@@ -17,7 +17,7 @@ A creator can create an account, publish a public profile, manage destination li
 | AC-07 | Redirect tracking | Public links route through the redirect endpoint and record click activity before redirecting to the configured destination. | Backend tests; Playwright analytics assertion |
 | AC-08 | Analytics isolation | A creator sees only their own click summary. | Backend authorization tests; dashboard |
 | AC-09 | Lead capture | A visitor can submit a valid collaboration request from a public creator page and sees success feedback. | Backend tests; Playwright creator journey |
-| AC-10 | Lead inbox | The owner can list their own leads and update lead status; other creators cannot access them. | Backend authorization tests; Playwright creator journey |
+| AC-10 | Lead inbox | The owner can list their own leads, save private notes, update validated lead statuses, and filter by status/date; other creators cannot access them. | Backend authorization tests; Playwright creator journey |
 | AC-11 | AI bio assistance | An authenticated creator can request an editable bio draft when an AI provider is configured; failure is reported clearly when unavailable. | Backend tests/manual provider check |
 | AC-12 | Telegram settings | An authenticated creator can save or remove their own Telegram destination; bot credentials remain server-side. | Backend ownership tests; manual integration check |
 | AC-13 | Responsive experience | Core dashboard and public profile states fit tested 360px and 390px viewports without horizontal overflow. | Playwright mobile layout suite |
