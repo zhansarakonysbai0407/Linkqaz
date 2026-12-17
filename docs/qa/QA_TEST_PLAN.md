@@ -53,7 +53,9 @@ Use synthetic emails and non-sensitive profile content. Never copy production to
 ### Collaboration requests
 - [ ] Submit a valid request from a public profile.
 - [ ] Confirm the owner sees the request in their inbox.
-- [ ] Change status through new, contacted, and closed.
+- [ ] Change status through new, contacted, qualified, archived, and closed.
+- [ ] Save, edit, and clear a private internal note; confirm it is never shown on the public page.
+- [ ] Filter the inbox by status and date range; clear filters and confirm the full list returns.
 - [ ] Try invalid email, too-short message, and honeypot field behavior.
 - [ ] Confirm a visitor cannot list or modify another creator's leads.
 
