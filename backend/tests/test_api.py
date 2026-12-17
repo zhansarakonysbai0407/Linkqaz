@@ -86,6 +86,14 @@ def test_creator_links_require_owner_authentication():
     public_page = client.get("/api/v1/creators/creator_one")
     assert public_page.status_code == 200
     assert len(public_page.json()["links"]) == 1
+    assert public_page.json()["links"][0]["click_count"] == 0
+
+    redirect = client.get(f"/api/v1/links/{link_id}/redirect", follow_redirects=False)
+    assert redirect.status_code == 307
+    assert redirect.headers["location"] == "https://example.com"
+
+    refreshed = client.get("/api/v1/auth/me", headers=headers)
+    assert refreshed.json()["links"][0]["click_count"] == 1
 
     deleted = client.delete(f"/api/v1/links/{link_id}", headers=headers)
     assert deleted.status_code == 204
