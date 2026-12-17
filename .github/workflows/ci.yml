@@ -144,6 +144,14 @@ jobs:
               exit 1
             }
           done
+          token="$(curl --fail --silent --show-error -X POST http://localhost:8000/api/v1/auth/register -H "Content-Type: application/json" -d '{"email":"social-preview-ci@example.com","password":"correct-horse-battery","username":"socialpreviewci","display_name":"Social Preview CI"}' | python -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')"
+          curl --fail --silent --show-error -X PATCH http://localhost:8000/api/v1/creators/socialpreviewci -H "Authorization: Bearer $token" -H "Content-Type: application/json" -d '{"social_title":"LinkQaz Social Preview CI","social_description":"Server-rendered preview smoke test.","social_image_url":"https://example.com/preview.jpg"}'
+          curl --fail --silent --show-error -X PATCH http://localhost:8000/api/v1/creators/socialpreviewci/publish -H "Authorization: Bearer $token"
+          curl --fail --silent --show-error -A "facebookexternalhit/1.1" http://localhost:3000/u/socialpreviewci > social-preview.html
+          grep -q 'property="og:title" content="LinkQaz Social Preview CI"' social-preview.html
+          grep -q 'property="og:image" content="https://example.com/preview.jpg"' social-preview.html
+          curl --fail --silent --show-error -A "Mozilla/5.0" http://localhost:3000/u/socialpreviewci > browser-profile.html
+          grep -q 'id="root"' browser-profile.html
       - name: Run responsive browser regression tests
         working-directory: frontend
         run: |
