@@ -72,6 +72,7 @@ Published creator pages are available in the React app at `/u/{username}`. The p
 | GET | `/api/v1/auth/me` | Get the authenticated creator |
 | PATCH | `/api/v1/creators/{username}` | Update own display name and bio |
 | POST | `/api/v1/creators/{username}/links` | Add a link (owner only) |
+| PATCH | `/api/v1/creators/{username}/links/reorder` | Reorder all active links (owner only) |
 | PATCH | `/api/v1/creators/{username}/publish` | Publish creator page (owner only) |
 | GET | `/api/v1/creators/{username}` | Read a published public page |
 | GET | `/r/{link_id}` | Track a click and redirect to the destination |
