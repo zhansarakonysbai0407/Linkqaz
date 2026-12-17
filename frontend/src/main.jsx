@@ -73,10 +73,15 @@ export function PublicProfile({ username }) {
           <h1>{creator.display_name}</h1>
           {creator.bio && <p className="public-bio">{creator.bio}</p>}
           <div className="public-links">
-            {creator.links.length ? creator.links.map((item) => (
-              <a className="public-link-card" key={item.id} href={`${API}/r/${item.id}`} target="_blank" rel="noopener noreferrer">
-                <span>{item.title}</span><span aria-hidden="true">↗</span>
-              </a>
+            {creator.links.length ? Object.entries(creator.links.reduce((groups, item) => {
+              const key = item.category?.trim() || "Other links";
+              (groups[key] ||= []).push(item);
+              return groups;
+            }, {})).map(([category, items]) => (
+              <section className="public-link-group" key={category}>
+                {category !== "Other links" && <h2>{category}</h2>}
+                {items.map(item => <a className="public-link-card" key={item.id} href={API + "/r/" + item.id} target="_blank" rel="noopener noreferrer"><span>{item.title}</span><span aria-hidden="true">↗</span></a>)}
+              </section>
             )) : <p className="muted">This creator hasn't added any links yet.</p>}
           </div>
           <section className="contact-card">
@@ -546,6 +551,7 @@ export function DashboardApp() {
               <form onSubmit={addLink} className="link-form">
                 <label>Link title<input value={link.title} onChange={e => setLink({ ...link, title: e.target.value })} placeholder="My portfolio" maxLength="80" required /></label>
                 <label>Destination URL<input type="url" value={link.url} onChange={e => setLink({ ...link, url: e.target.value })} placeholder="https://example.com" required /></label>
+                <label>Category (optional)<input value={link.category} onChange={e => setLink({ ...link, category: e.target.value })} placeholder="Portfolio, Social, Projects" maxLength="40" /></label>
                 <button className="cta" disabled={busy}>Add link +</button>
               </form>
             </section>
@@ -624,6 +630,7 @@ export function DashboardApp() {
                     <form className="inline-edit-form" onSubmit={saveLink}>
                       <input aria-label="Link title" value={editingLink.title} onChange={e => setEditingLink({ ...editingLink, title: e.target.value })} maxLength="80" required />
                       <input aria-label="Link URL" type="url" value={editingLink.url} onChange={e => setEditingLink({ ...editingLink, url: e.target.value })} required />
+                      <input aria-label="Link category" value={editingLink.category || ""} onChange={e => setEditingLink({ ...editingLink, category: e.target.value })} placeholder="Category (optional)" maxLength="40" />
                       <div className="inline-actions">
                         <button className="save-small" disabled={busy}>Save</button>
                         <button type="button" className="cancel-small" onClick={() => setEditingLink(null)}>Cancel</button>
@@ -631,7 +638,7 @@ export function DashboardApp() {
                     </form>
                   ) : (
                     <>
-                      <div><strong>{item.title}</strong><a href={item.url} target="_blank" rel="noreferrer">{item.url}</a></div>
+                      <div><strong>{item.title}</strong>{item.category && <span className="muted">{item.category}</span>}<a href={item.url} target="_blank" rel="noreferrer">{item.url}</a></div>
                       <div className="managed-actions">
                         <button className="order-button" onClick={() => reorderLinks(item.id, -1)} disabled={busy || creator.links[0]?.id === item.id} aria-label={`Move ${item.title} up`}>↑</button>
                         <button className="order-button" onClick={() => reorderLinks(item.id, 1)} disabled={busy || creator.links[creator.links.length - 1]?.id === item.id} aria-label={`Move ${item.title} down`}>↓</button>
