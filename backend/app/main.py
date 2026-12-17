@@ -237,7 +237,11 @@ def update_creator_profile(
     db: Annotated[Session, Depends(get_db)],
 ):
     require_owner(creator, username)
-    changes = payload.model_dump(exclude_unset=True)
+    changes = {
+        field: value
+        for field, value in payload.model_dump(exclude_unset=True).items()
+        if value is not None
+    }
     if "display_name" in changes and not changes["display_name"]:
         raise HTTPException(status_code=422, detail="Display name cannot be blank")
     for field, value in changes.items():
