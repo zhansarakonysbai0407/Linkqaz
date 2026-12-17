@@ -693,3 +693,37 @@ def test_telegram_notification_is_disabled_without_configuration(monkeypatch):
     )
     assert response.status_code == 201
     assert len(client.get("/api/v1/leads", headers=headers).json()) == 1
+
+
+def test_ai_provider_failure_returns_safe_gateway_error(monkeypatch):
+    import httpx
+    import app.main as main_module
+
+    token = register_user()
+    monkeypatch.setenv("AI_API_KEY", "test-key")
+
+    class FakeResponse:
+        def raise_for_status(self):
+            raise httpx.ConnectError("provider unavailable")
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, *args, **kwargs):
+            return FakeResponse()
+
+    monkeypatch.setattr(main_module.httpx, "AsyncClient", FakeClient)
+    response = client.post(
+        "/api/v1/ai/generate-bio",
+        json={"brief": "I create travel videos and share local guides."},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 502
+    assert response.json()["detail"] == "The AI provider could not generate a bio. Please try again."
