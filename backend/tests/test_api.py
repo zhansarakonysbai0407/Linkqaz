@@ -137,3 +137,48 @@ def test_creator_cannot_manage_another_creators_links():
     other_headers = {"Authorization": f"Bearer {other_token}"}
     denied = client.delete(f"/api/v1/links/{link_id}", headers=other_headers)
     assert denied.status_code == 403
+
+
+
+def test_creator_can_update_own_profile():
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+    updated = client.patch(
+        "/api/v1/creators/creator_one",
+        json={"display_name": "  Creator Updated  ", "bio": "  Designer from Almaty.  "},
+        headers=headers,
+    )
+    assert updated.status_code == 200
+    assert updated.json()["display_name"] == "Creator Updated"
+    assert updated.json()["bio"] == "Designer from Almaty."
+
+    public_before_publish = client.get("/api/v1/creators/creator_one")
+    assert public_before_publish.status_code == 404
+    client.patch("/api/v1/creators/creator_one/publish", headers=headers)
+    public_after_publish = client.get("/api/v1/creators/creator_one")
+    assert public_after_publish.json()["display_name"] == "Creator Updated"
+    assert public_after_publish.json()["bio"] == "Designer from Almaty."
+
+
+def test_creator_profile_update_requires_owner_and_valid_data():
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+    unauthorized = client.patch(
+        "/api/v1/creators/creator_one",
+        json={"display_name": "Changed", "bio": "Bio"},
+    )
+    assert unauthorized.status_code == 401
+
+    blank_name = client.patch(
+        "/api/v1/creators/creator_one",
+        json={"display_name": "   ", "bio": "Bio"},
+        headers=headers,
+    )
+    assert blank_name.status_code == 422
+
+    too_long_bio = client.patch(
+        "/api/v1/creators/creator_one",
+        json={"display_name": "Valid", "bio": "x" * 501},
+        headers=headers,
+    )
+    assert too_long_bio.status_code == 422
