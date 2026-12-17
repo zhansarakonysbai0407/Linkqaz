@@ -20,7 +20,7 @@ The workflow publishes immutable images to GHCR tagged with the commit SHA. If `
 
 - Linux host with Docker Engine and the Docker Compose v2 plugin.
 - Outbound access to GitHub Container Registry.
-- Inbound HTTPS reverse proxy and TLS certificate configured separately. Proxy the frontend to `127.0.0.1:3000` and the API paths to `127.0.0.1:8000`; set the matching public API origin as the workflow input and the frontend origin in `CORS_ORIGINS`.
+- Inbound HTTPS reverse proxy and TLS certificate configured separately. Proxy the frontend to `127.0.0.1:3000` and the API paths to `127.0.0.1:8000`; set the matching public API origin as the workflow input and the frontend origin in `CORS_ORIGINS`. Set `PUBLIC_BASE_URL` in the staging environment file to the canonical HTTPS frontend origin.
 - Firewall should not expose the database or Redis ports publicly. The staging Compose file binds API and web ports to loopback only.
 
 ## Rollback
