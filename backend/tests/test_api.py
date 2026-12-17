@@ -1002,3 +1002,49 @@ def test_analytics_date_filters_and_csv_export():
 
     unauthorized = client.get("/api/v1/analytics/export")
     assert unauthorized.status_code == 401
+
+
+def test_link_categories_are_normalized_and_exposed_on_public_creator_page():
+    token = register_user(email="categories@example.com", username="category_creator")
+    headers = {"Authorization": f"Bearer {token}"}
+    portfolio = client.post(
+        "/api/v1/creators/category_creator/links",
+        json={"title": "Portfolio", "url": "https://example.com/work", "position": 0, "category": "  Work  "},
+        headers=headers,
+    )
+    social = client.post(
+        "/api/v1/creators/category_creator/links",
+        json={"title": "Instagram", "url": "https://instagram.com/example", "position": 1, "category": "Social"},
+        headers=headers,
+    )
+    uncategorized = client.post(
+        "/api/v1/creators/category_creator/links",
+        json={"title": "Website", "url": "https://example.com", "position": 2},
+        headers=headers,
+    )
+    assert portfolio.status_code == social.status_code == uncategorized.status_code == 201
+    assert portfolio.json()["category"] == "Work"
+    assert uncategorized.json()["category"] is None
+
+    updated = client.patch(
+        f"/api/v1/links/{social.json()['id']}",
+        json={"title": "Instagram", "url": "https://instagram.com/example", "position": 1, "category": "Community"},
+        headers=headers,
+    )
+    assert updated.status_code == 200
+    assert updated.json()["category"] == "Community"
+
+    client.patch("/api/v1/creators/category_creator/publish", headers=headers)
+    public = client.get("/api/v1/creators/category_creator")
+    assert public.status_code == 200
+    assert [link["category"] for link in public.json()["links"]] == ["Work", "Community", None]
+
+
+def test_link_category_rejects_overlong_value():
+    token = register_user(email="longcategory@example.com", username="longcategory")
+    response = client.post(
+        "/api/v1/creators/longcategory/links",
+        json={"title": "Portfolio", "url": "https://example.com", "category": "x" * 41},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 422
