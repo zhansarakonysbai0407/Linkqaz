@@ -420,3 +420,70 @@ def test_development_jwt_secret_fallback_is_preserved():
     assert resolve_jwt_secret(None, "development") == (
         "local-development-secret-change-before-deploy"
     )
+
+
+
+def test_ai_bio_generation_requires_authentication():
+    response = client.post(
+        "/api/v1/ai/generate-bio",
+        json={"brief": "I create travel videos and share local guides."},
+    )
+    assert response.status_code == 401
+
+
+def test_ai_bio_generation_requires_provider_configuration(monkeypatch):
+    token = register_user()
+    monkeypatch.delenv("AI_API_KEY", raising=False)
+    response = client.post(
+        "/api/v1/ai/generate-bio",
+        json={"brief": "I create travel videos and share local guides."},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 503
+    assert "AI_API_KEY" in response.json()["detail"]
+
+
+def test_ai_bio_generation_validates_brief():
+    token = register_user()
+    response = client.post(
+        "/api/v1/ai/generate-bio",
+        json={"brief": "short"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 422
+
+
+def test_ai_bio_generation_returns_provider_result(monkeypatch):
+    import app.main as main_module
+
+    token = register_user()
+    monkeypatch.setenv("AI_API_KEY", "test-key")
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": "Travel creator sharing local stories."}}]}
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, *args, **kwargs):
+            return FakeResponse()
+
+    monkeypatch.setattr(main_module.httpx, "AsyncClient", FakeClient)
+    response = client.post(
+        "/api/v1/ai/generate-bio",
+        json={"brief": "I create travel videos and share local guides.", "language": "English", "tone": "warm and friendly"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 200
+    assert response.json()["bio"] == "Travel creator sharing local stories."
