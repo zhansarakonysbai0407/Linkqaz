@@ -57,7 +57,7 @@ export function PublicProfile({ username }) {
   }
 
   return (
-    <main className="public-page">
+    <main className={"public-page theme-" + (creator?.theme || "classic")}>
       <a className="brand public-brand" href="/"><span className="brand-mark">L</span> linkqaz</a>
       {loading ? <p className="public-message">Loading creator page…</p> : error ? (
         <section className="public-card public-empty">
@@ -120,7 +120,7 @@ export function DashboardApp() {
   const [auth, setAuth] = useState({ email: "", password: "", username: "", display_name: "" });
   const [link, setLink] = useState({ title: "", url: "", category: "" });
   const [renameCategory, setRenameCategory] = useState({ old_category: "", new_category: "" });
-  const [profile, setProfile] = useState({ display_name: "", bio: "" });
+  const [profile, setProfile] = useState({ display_name: "", bio: "", theme: "classic" });
   const [aiBrief, setAiBrief] = useState("");
   const [aiLanguage, setAiLanguage] = useState("English");
   const [aiTone, setAiTone] = useState("professional and friendly");
@@ -146,7 +146,7 @@ export function DashboardApp() {
       setLeads([]);
       setAnalytics({ total_clicks: 0, links: [] });
       setTelegramChatId("");
-      setProfile({ display_name: "", bio: "" });
+      setProfile({ display_name: "", bio: "", theme: "classic" });
       setEditingLink(null);
       setError("Your session expired. Please sign in again.");
       setNotice("");
@@ -160,7 +160,7 @@ export function DashboardApp() {
     api("/api/v1/auth/me", {}, token)
       .then((data) => {
         setCreator(data);
-        setProfile({ display_name: data.display_name, bio: data.bio || "" });
+        setProfile({ display_name: data.display_name, bio: data.bio || "", theme: data.theme || "classic" });
         api("/api/v1/analytics", {}, token).then(setAnalytics).catch(() => {});
         api("/api/v1/leads", {}, token).then(setLeads).catch(() => {});
         api("/api/v1/creators/" + data.username + "/telegram", {}, token).then(settings => setTelegramChatId(settings.chat_id || "")).catch(() => {});
@@ -233,7 +233,7 @@ export function DashboardApp() {
         body: JSON.stringify(profile),
       }, token);
       setCreator(updated);
-      setProfile({ display_name: updated.display_name, bio: updated.bio || "" });
+      setProfile({ display_name: updated.display_name, bio: updated.bio || "", theme: updated.theme || "classic" });
       setNotice("Profile updated successfully.");
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
@@ -558,6 +558,7 @@ export function DashboardApp() {
                 </div>
                 <button type="button" className="cta" onClick={generateBio} disabled={busy || aiBusy || aiBrief.trim().length < 10}>{aiBusy ? "Generating..." : "Generate bio with AI ✦"}</button>
                 <p className="fine-print">AI creates a draft. Review and edit it before saving your profile.</p>
+                <label>Page theme<select aria-label="Page theme" value={profile.theme} onChange={e => setProfile({ ...profile, theme: e.target.value })}><option value="classic">Classic — dark and lime</option><option value="ocean">Ocean — blue</option><option value="sunset">Sunset — warm</option></select></label>
                 <label>Bio<textarea value={profile.bio} onChange={e => setProfile({ ...profile, bio: e.target.value })} maxLength="500" rows="4" placeholder="Tell visitors a little about yourself..." /></label>
                 <p className="fine-print">{profile.bio.length}/500 characters</p>
                 <button className="cta" disabled={busy}>Save profile</button>
