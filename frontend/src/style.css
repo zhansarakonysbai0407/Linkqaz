@@ -244,3 +244,38 @@ input, textarea, select { min-width: 0; max-width: 100%; }
   background: #fff;
   image-rendering: pixelated;
 }
+
+
+/* Creator-selectable public page themes. */
+.public-page.theme-ocean .public-card,
+.public-page.theme-ocean .contact-card {
+  background: #102b3b;
+  border-color: #28617a;
+}
+.public-page.theme-ocean .public-link-card {
+  background: #0b2030;
+  border-color: #2a6079;
+}
+.public-page.theme-ocean .public-link-card:hover {
+  border-color: #67d6e8;
+}
+.public-page.theme-ocean .eyebrow,
+.public-page.theme-ocean .public-brand .brand-mark {
+  color: #062331;
+}
+.public-page.theme-ocean .eyebrow { color: #67d6e8; }
+.public-page.theme-ocean .public-brand .brand-mark { background: #67d6e8; }
+.public-page.theme-sunset .public-card,
+.public-page.theme-sunset .contact-card {
+  background: #35232a;
+  border-color: #79444b;
+}
+.public-page.theme-sunset .public-link-card {
+  background: #24191f;
+  border-color: #79444b;
+}
+.public-page.theme-sunset .public-link-card:hover {
+  border-color: #ffb37b;
+}
+.public-page.theme-sunset .eyebrow { color: #ffb37b; }
+.public-page.theme-sunset .public-brand .brand-mark { background: #ffb37b; color: #24191f; }
