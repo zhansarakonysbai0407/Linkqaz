@@ -1090,3 +1090,26 @@ def test_creator_cannot_rename_another_creators_categories():
         headers={"Authorization": f"Bearer {owner_token}"},
     )
     assert response.status_code == 403
+
+
+def test_creator_can_select_a_valid_public_theme_and_invalid_theme_is_rejected():
+    token = register_user(email="theme@example.com", username="theme_creator")
+    headers = {"Authorization": f"Bearer {token}"}
+    updated = client.patch(
+        "/api/v1/creators/theme_creator",
+        json={"theme": "ocean"},
+        headers=headers,
+    )
+    assert updated.status_code == 200
+    assert updated.json()["theme"] == "ocean"
+
+    public = client.get("/api/v1/creators/theme_creator")
+    assert public.status_code == 200
+    assert public.json()["theme"] == "ocean"
+
+    invalid = client.patch(
+        "/api/v1/creators/theme_creator",
+        json={"theme": "untrusted-css"},
+        headers=headers,
+    )
+    assert invalid.status_code == 422
