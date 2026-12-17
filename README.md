@@ -8,7 +8,9 @@ LinkQaz helps creators build a public mini-site, manage links, understand clicks
 
 - Creator registration and sign-in with signed bearer tokens
 - Private creator dashboard for managing links and profile details
-- Public creator page API: `GET /api/v1/creators/{username}`\n- Public link redirect and click tracking: `GET /r/{link_id}`\n- Private creator analytics: `GET /api/v1/analytics`
+- Public creator page API: `GET /api/v1/creators/{username}`
+- Public link redirect and click tracking: `GET /r/{link_id}`
+- Private creator analytics: `GET /api/v1/analytics`
 - AI bio generation (provider integration planned)
 - Click tracking, lead capture, and Telegram notifications (planned)
 
@@ -71,7 +73,9 @@ Published creator pages are available in the React app at `/u/{username}`. The p
 | PATCH | `/api/v1/creators/{username}` | Update own display name and bio |
 | POST | `/api/v1/creators/{username}/links` | Add a link (owner only) |
 | PATCH | `/api/v1/creators/{username}/publish` | Publish creator page (owner only) |
-| GET | `/api/v1/creators/{username}` | Read a published public page |\n| GET | `/r/{link_id}` | Track a click and redirect to the destination |\n| GET | `/api/v1/analytics` | Read the authenticated creator's click summary |
+| GET | `/api/v1/creators/{username}` | Read a published public page |
+| GET | `/r/{link_id}` | Track a click and redirect to the destination |
+| GET | `/api/v1/analytics` | Read the authenticated creator's click summary |
 | PATCH | `/api/v1/links/{link_id}` | Update own link |
 | DELETE | `/api/v1/links/{link_id}` | Delete own link |
 
