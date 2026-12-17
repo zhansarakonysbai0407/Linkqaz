@@ -157,3 +157,5 @@ input, textarea, select { min-width: 0; max-width: 100%; }
   .managed-actions { justify-content: flex-start; flex-direction: row; flex-wrap: wrap; }
   .panel-title { align-items: flex-start; }
 }
+
+.telegram-settings { display: grid; gap: 10px; }
