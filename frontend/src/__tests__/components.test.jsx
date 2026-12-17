@@ -1,7 +1,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { DashboardApp, PublicProfile } from "../main.jsx";
+import { DashboardApp, PublicProfile, PasswordResetPage, EmailVerificationPage } from "../main.jsx";
 
 const creator = {
   id: 101,
@@ -143,3 +143,48 @@ describe("DashboardApp", () => {
     expect(localStorage.getItem("linkqaz_token")).toBeNull();
     expect(screen.getByRole("heading", { name: "Join LinkQaz" })).toBeInTheDocument();
   });
+
+
+describe("Account email actions", () => {
+  it("shows a verification-required message instead of creating a session", async () => {
+    fetch.mockResolvedValueOnce(jsonResponse({
+      access_token: null,
+      verification_required: true,
+      message: "Check your inbox to verify your email.",
+    }, 201));
+    render(<DashboardApp />);
+    fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Verified Creator" } });
+    fireEvent.change(screen.getByLabelText("Username"), { target: { value: "verified_creator" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "verified@example.com" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct-horse-battery" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create my page ↗" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Check your inbox");
+    expect(localStorage.getItem("linkqaz_token")).toBeNull();
+    expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+  });
+
+  it("confirms an email verification token from the link", async () => {
+    window.history.pushState({}, "", "/verify-email?token=verification-token-123456789");
+    fetch.mockResolvedValueOnce(jsonResponse({ message: "Email address verified. You can now sign in." }));
+    render(<EmailVerificationPage />);
+    expect(await screen.findByRole("status")).toHaveTextContent("Email address verified");
+  });
+
+  it("submits a new password with the one-time reset token", async () => {
+    window.history.pushState({}, "", "/reset-password?token=reset-token-123456789");
+    fetch.mockResolvedValueOnce(jsonResponse({ message: "Password updated." }));
+    render(<PasswordResetPage />);
+    fireEvent.change(screen.getByLabelText("New password"), {
+      target: { value: "new-correct-horse-battery" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Update password" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Password updated");
+    expect(fetch).toHaveBeenCalledWith(
+      "http://localhost:8000/api/v1/auth/password-reset/confirm",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ token: "reset-token-123456789", new_password: "new-correct-horse-battery" }),
+      }),
+    );
+  });
+});
