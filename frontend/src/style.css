@@ -120,3 +120,8 @@ footer { border-top: 1px solid #344052; padding-top: 20px; color: #8390a3; font-
 .contact-card h2 { margin: 0 0 8px; font-size: 20px; }
 .contact-card .link-form { max-width: none; }
 @media (max-width: 760px) { .leads-panel { grid-column: auto; } .lead-heading { align-items: flex-start; flex-direction: column; gap: 5px; } }
+
+/* Private Telegram notification settings */
+.telegram-status { color: #f5d98a; font-size: 12px; }
+.telegram-status.configured { color: #b6f36b; }
+.telegram-panel .secondary-action { margin-top: 14px; }
