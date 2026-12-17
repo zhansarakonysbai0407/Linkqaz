@@ -36,7 +36,8 @@ def test_rate_limit_policy_covers_all_high_risk_route_groups():
 
 
 def test_registration_endpoint_returns_429_and_retry_after_after_limit(monkeypatch):
-    app.state.rate_limit_store = InMemoryRateLimitStore(clock=lambda: 100.0)
+    monkeypatch.setattr(app.state, "rate_limit_store", InMemoryRateLimitStore(clock=lambda: 100.0), raising=False)
+    monkeypatch.setattr(app.state, "enable_rate_limit_tests", True, raising=False)
     monkeypatch.setenv("APP_ENV", "test")
 
     responses = [
