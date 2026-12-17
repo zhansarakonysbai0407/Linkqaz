@@ -108,6 +108,24 @@ function DashboardApp() {
     finally { setBusy(false); }
   }
 
+  async function moveLink(id, direction) {
+    const current = [...creator.links];
+    const index = current.findIndex(item => item.id === id);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= current.length) return;
+    [current[index], current[target]] = [current[target], current[index]];
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const updated = await api(`/api/v1/creators/${creator.username}/links/order`, {
+        method: "PATCH",
+        body: JSON.stringify({ link_ids: current.map(item => item.id) }),
+      }, token);
+      setCreator(updated);
+      setNotice("Link order updated.");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
   async function removeLink(id) {
     setBusy(true); setError(""); setNotice("");
     try {
@@ -189,7 +207,11 @@ function DashboardApp() {
               {creator.links.length === 0 ? <p className="muted">No links yet. Add your first one above.</p> : creator.links.map(item => (
                 <div className="managed-link" key={item.id}>
                   <div><strong>{item.title}</strong><a href={item.url} target="_blank" rel="noreferrer">{item.url}</a><small className="click-stat">{item.click_count || 0} clicks</small></div>
-                  <button className="remove-button" onClick={() => removeLink(item.id)} disabled={busy} aria-label={`Remove ${item.title}`}>Remove</button>
+                  <div className="link-actions">
+                    <button className="move-button" onClick={() => moveLink(item.id, -1)} disabled={busy || creator.links[0]?.id === item.id} aria-label={`Move ${item.title} up`}>↑</button>
+                    <button className="move-button" onClick={() => moveLink(item.id, 1)} disabled={busy || creator.links[creator.links.length - 1]?.id === item.id} aria-label={`Move ${item.title} down`}>↓</button>
+                    <button className="remove-button" onClick={() => removeLink(item.id)} disabled={busy} aria-label={`Remove ${item.title}`}>Remove</button>
+                  </div>
                 </div>
               ))}
             </section>
