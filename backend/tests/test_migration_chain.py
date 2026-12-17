@@ -56,6 +56,11 @@ def test_all_migrations_apply_to_a_clean_sqlite_database(tmp_path, monkeypatch):
         assert "alembic_version" in tables
         assert {"creators", "creator_links", "link_clicks", "creator_leads", "ai_audit_events"}.issubset(tables)
 
+        link_columns = {item["name"] for item in inspector.get_columns("creator_links")}
+        assert "category" in link_columns
+        link_indexes = {item["name"] for item in inspector.get_indexes("creator_links")}
+        assert "ix_creator_links_category" in link_indexes
+
         creator_indexes = {item["name"] for item in inspector.get_indexes("creators")}
         click_indexes = {item["name"] for item in inspector.get_indexes("link_clicks")}
         lead_indexes = {item["name"] for item in inspector.get_indexes("creator_leads")}
