@@ -19,7 +19,7 @@ test("account flow can be operated with keyboard only", async ({ page }) => {
   await expect(page.getByLabel("Password")).toBeFocused();
   await page.keyboard.type("wrong-password");
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: /Sign in/ })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Sign in ↗", exact: true })).toBeFocused();
 });
 
 test("public contact form fields and submit action are keyboard reachable", async ({ page }) => {
