@@ -129,6 +129,7 @@ export function DashboardApp() {
   const [creator, setCreator] = useState(null);
   const [mode, setMode] = useState("register");
   const [forgotPassword, setForgotPassword] = useState(false);
+  const [resendVerification, setResendVerification] = useState(false);
   const [resetRequestEmail, setResetRequestEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -212,6 +213,20 @@ export function DashboardApp() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function resendVerificationEmail(event) {
+    event.preventDefault();
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await api("/api/v1/auth/verify-email/request", {
+        method: "POST",
+        body: JSON.stringify({ email: resetRequestEmail || auth.email }),
+      });
+      setNotice(result.message);
+      setResendVerification(false);
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
   }
 
   async function requestPasswordReset(event) {
@@ -548,6 +563,13 @@ export function DashboardApp() {
             <label>Password<input name="password" type="password" value={auth.password} onChange={updateAuth} placeholder="At least 8 characters" minLength="8" required /></label>
             <button className="cta full" disabled={busy}>{busy ? "Please wait..." : mode === "register" ? "Create my page ↗" : "Sign in ↗"}</button>
             {mode === "login" && <button type="button" className="text-action" onClick={() => { setForgotPassword(value => !value); setResetRequestEmail(auth.email); setError(""); }}>{forgotPassword ? "Back to sign in" : "Forgot password?"}</button>}
+            {mode === "login" && <button type="button" className="text-action" onClick={() => { setResendVerification(value => !value); setResetRequestEmail(auth.email); setError(""); }}>Resend verification email</button>}
+            {resendVerification && (
+              <form className="link-form" onSubmit={resendVerificationEmail}>
+                <label>Email address<input type="email" value={resetRequestEmail} onChange={e => setResetRequestEmail(e.target.value)} required /></label>
+                <button className="save-small" disabled={busy}>Resend verification link</button>
+              </form>
+            )}
             {forgotPassword && (
               <form className="link-form" onSubmit={requestPasswordReset}>
                 <label>Email address<input type="email" value={resetRequestEmail} onChange={e => setResetRequestEmail(e.target.value)} required /></label>
