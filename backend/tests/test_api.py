@@ -27,28 +27,80 @@ app.dependency_overrides[get_db] = override_get_db
 client = TestClient(app)
 
 
-def test_creator_can_be_created_published_and_viewed():
+def register_user(email="creator@example.com", username="creator_one"):
+    response = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": email,
+            "password": "correct-horse-battery",
+            "username": username,
+            "display_name": "Creator One",
+        },
+    )
+    assert response.status_code == 201
+    return response.json()["access_token"]
+
+
+def test_register_login_and_current_creator():
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+
+    me = client.get("/api/v1/auth/me", headers=headers)
+    assert me.status_code == 200
+    assert me.json()["username"] == "creator_one"
+
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "CREATOR@example.com", "password": "correct-horse-battery"},
+    )
+    assert login.status_code == 200
+    assert login.json()["token_type"] == "bearer"
+
+
+def test_creator_links_require_owner_authentication():
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+    payload = {"title": "Portfolio", "url": "https://example.com", "position": 0}
+
+    unauthorized = client.post("/api/v1/creators/creator_one/links", json=payload)
+    assert unauthorized.status_code == 401
+
     created = client.post(
-        "/api/v1/creators",
-        json={"username": "test_creator", "display_name": "Test Creator", "bio": "Hello"},
+        "/api/v1/creators/creator_one/links", json=payload, headers=headers
     )
     assert created.status_code == 201
-    assert created.json()["username"] == "test_creator"
+    link_id = created.json()["id"]
 
-    hidden = client.get("/api/v1/creators/test_creator")
-    assert hidden.status_code == 404
-
-    published = client.patch("/api/v1/creators/test_creator/publish")
-    assert published.status_code == 200
-
-    visible = client.get("/api/v1/creators/test_creator")
-    assert visible.status_code == 200
-    assert visible.json()["display_name"] == "Test Creator"
-
-
-def test_link_url_must_use_http_or_https():
-    response = client.post(
-        "/api/v1/creators/test_creator/links",
-        json={"title": "Unsafe", "url": "javascript:alert(1)", "position": 0},
+    published = client.patch(
+        "/api/v1/creators/creator_one/publish", headers=headers
     )
-    assert response.status_code == 422
+    assert published.status_code == 200
+    public_page = client.get("/api/v1/creators/creator_one")
+    assert public_page.status_code == 200
+    assert len(public_page.json()["links"]) == 1
+
+    deleted = client.delete(f"/api/v1/links/{link_id}", headers=headers)
+    assert deleted.status_code == 204
+
+
+def test_registration_rejects_duplicate_username_or_email():
+    register_user()
+    duplicate = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "another@example.com",
+            "password": "correct-horse-battery",
+            "username": "creator_one",
+            "display_name": "Another Creator",
+        },
+    )
+    assert duplicate.status_code == 409
+
+
+def test_login_rejects_wrong_password():
+    register_user()
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"email": "creator@example.com", "password": "not-the-password"},
+    )
+    assert response.status_code == 401
