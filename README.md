@@ -311,3 +311,11 @@ The dashboard supports setting or changing a category while adding or editing a
 link. Public creator pages group categorized links under their category headings;
 links without a category remain available in an "Other links" section. Existing
 links are preserved as uncategorized by the database migration.
+
+
+### Creator page themes
+
+Creators can choose one of three validated public page themes in the dashboard:
+Classic (default), Ocean, or Sunset. The selected theme is persisted with the
+creator profile and applied to the public page. Existing profiles are migrated
+to Classic automatically.
