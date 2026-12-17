@@ -77,6 +77,10 @@ Speaker note: timeouts and CI restore drills are implemented controls; they do n
 
 Close: LinkQaz has a working MVP foundation; the next milestone is validating repeated creator use and deploying it safely.
 
+## Presenter resources
+- [Live demo checklist](./DEMO_CHECKLIST.md)
+- [English defense speaker script](./DEFENSE_SCRIPT_EN.md)
+
 ## Q&A preparation (3 minutes)
 **What is genuinely different?** The collaboration inquiry workflow is the current differentiation hypothesis. It is not proven yet.
 
