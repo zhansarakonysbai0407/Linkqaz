@@ -1,0 +1,60 @@
+name: Release validation
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linkqaz-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  production-runtime-smoke:
+    name: Release runtime and recovery validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Validate Compose configuration
+        run: docker compose config --quiet
+      - name: Build application images
+        run: docker compose build
+      - name: Start the full stack and apply migrations
+        run: docker compose up -d
+      - name: Verify database readiness through the API
+        run: |
+          docker compose ps -a
+          docker compose logs backend
+          curl --fail --retry 20 --retry-all-errors --retry-delay 3 http://localhost:8000/ready
+      - name: Exercise PostgreSQL backup and restore
+        run: |
+          set -euo pipefail
+          mkdir -p backups
+          trap 'docker compose exec -T db dropdb --if-exists -U linkqaz linkqaz_restore_test >/dev/null 2>&1 || true' EXIT
+          BACKUP_FILE=backups/ci-backup.dump bash infra/backup/backup.sh
+          docker compose exec -T db createdb -U linkqaz linkqaz_restore_test
+          RESTORE_DATABASE=linkqaz_restore_test BACKUP_FILE=backups/ci-backup.dump RESTORE_CONFIRM=YES bash infra/backup/restore.sh
+          docker compose exec -T db psql -U linkqaz -d linkqaz_restore_test -tAc "SELECT to_regclass('public.alembic_version') IS NOT NULL" | grep -qx t
+      - name: Verify frontend security headers
+        run: |
+          curl --fail --silent --show-error -D response-headers.txt -o /dev/null http://localhost:3000/
+          for header in "X-Content-Type-Options: nosniff" "X-Frame-Options: DENY" "Referrer-Policy: strict-origin-when-cross-origin" "Content-Security-Policy:"; do
+            grep -qi "^$header" response-headers.txt || {
+              echo "Missing expected response header: $header"
+              cat response-headers.txt
+              exit 1
+            }
+          done
+      - name: Run browser regression tests
+        working-directory: frontend
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+      - name: Stop the full stack
+        if: always()
+        run: docker compose down -v
