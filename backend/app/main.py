@@ -174,7 +174,7 @@ class TelegramSettingsUpdate(BaseModel):
     @classmethod
     def validate_chat_id(cls, value: str) -> str:
         normalized = value.strip()
-        if not re.fullmatch(r"(?:-?\\d{5,20}|@[A-Za-z0-9_]{5,32})", normalized):
+        if not re.fullmatch(r"(?:-?\d{5,20}|@[A-Za-z0-9_]{5,32})", normalized):
             raise ValueError("Enter a numeric Telegram chat ID or @channel username")
         return normalized
 
