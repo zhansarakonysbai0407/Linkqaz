@@ -49,6 +49,7 @@ jobs:
         run: |
           npm install
           npm audit --audit-level=high
+
   secret-scan:
     name: Secret scanning
     runs-on: ubuntu-latest
@@ -64,8 +65,9 @@ jobs:
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   backend-tests:
-    name: Backend tests
+    name: Backend tests and coverage
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -84,9 +86,17 @@ jobs:
         env:
           DATABASE_URL: sqlite:///./migration_ci.db
         run: alembic upgrade head
-      - name: Run API tests
+      - name: Run API tests with coverage
         working-directory: backend
-        run: python -m pytest -q
+        run: python -m pytest -q --cov=app --cov-report=term-missing --cov-report=xml:coverage.xml
+      - name: Upload backend coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage-report
+          path: backend/coverage.xml
+          if-no-files-found: warn
+          retention-days: 14
 
   frontend-build:
     name: Frontend production build
