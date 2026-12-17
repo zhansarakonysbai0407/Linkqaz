@@ -3,6 +3,8 @@ name: LinkQaz CI
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: ["feature/public-creator-page"]
   workflow_dispatch:
 
 permissions:
@@ -13,6 +15,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  workflow-syntax:
+    name: Validate workflow YAML
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Parse workflow files
+        run: |
+          ruby -e 'require "yaml"; Dir.glob(".github/workflows/*.yml").each { |file| YAML.load_file(file, aliases: true); puts "Validated #{file}" }'
+
   dependency-audit:
     name: Dependency vulnerability audit
     runs-on: ubuntu-latest
