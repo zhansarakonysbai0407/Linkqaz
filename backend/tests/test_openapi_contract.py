@@ -17,6 +17,10 @@ def test_openapi_contains_core_product_routes():
     required_routes = {
         "/api/v1/auth/register": {"post"},
         "/api/v1/auth/login": {"post"},
+        "/api/v1/auth/verify-email/request": {"post"},
+        "/api/v1/auth/verify-email/confirm": {"post"},
+        "/api/v1/auth/password-reset/request": {"post"},
+        "/api/v1/auth/password-reset/confirm": {"post"},
         "/api/v1/auth/me": {"get"},
         "/api/v1/account/export": {"get"},
         "/api/v1/account": {"delete"},
