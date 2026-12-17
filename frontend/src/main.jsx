@@ -1,42 +1,174 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
+const API = import.meta.env.VITE_API_URL || "http://localhost:8000";
+
+async function api(path, options = {}, token = "") {
+  const response = await fetch(`${API}${path}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options.headers || {}),
+    },
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.detail || "Something went wrong. Please try again.");
+  }
+  return response.status === 204 ? null : response.json();
+}
+
 function App() {
+  const [token, setToken] = useState(() => localStorage.getItem("linkqaz_token") || "");
+  const [creator, setCreator] = useState(null);
+  const [mode, setMode] = useState("register");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [auth, setAuth] = useState({ email: "", password: "", username: "", display_name: "" });
+  const [link, setLink] = useState({ title: "", url: "" });
+
+  useEffect(() => {
+    if (!token) return;
+    api("/api/v1/auth/me", {}, token)
+      .then(setCreator)
+      .catch(() => {
+        localStorage.removeItem("linkqaz_token");
+        setToken("");
+      });
+  }, [token]);
+
+  function updateAuth(event) {
+    setAuth({ ...auth, [event.target.name]: event.target.value });
+  }
+
+  async function submitAuth(event) {
+    event.preventDefault();
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const path = mode === "register" ? "/api/v1/auth/register" : "/api/v1/auth/login";
+      const payload = mode === "register" ? auth : { email: auth.email, password: auth.password };
+      const result = await api(path, { method: "POST", body: JSON.stringify(payload) });
+      localStorage.setItem("linkqaz_token", result.access_token);
+      setToken(result.access_token);
+      setNotice("You're signed in. Welcome to LinkQaz!");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function addLink(event) {
+    event.preventDefault();
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await api(`/api/v1/creators/${creator.username}/links`, {
+        method: "POST",
+        body: JSON.stringify({ ...link, position: creator.links.length }),
+      }, token);
+      const updated = await api("/api/v1/auth/me", {}, token);
+      setCreator(updated);
+      setLink({ title: "", url: "" });
+      setNotice("Link added successfully.");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function publishPage() {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const updated = await api(`/api/v1/creators/${creator.username}/publish`, { method: "PATCH" }, token);
+      setCreator(updated);
+      setNotice("Your creator page is now public.");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function removeLink(id) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await api(`/api/v1/links/${id}`, { method: "DELETE" }, token);
+      setCreator(await api("/api/v1/auth/me", {}, token));
+      setNotice("Link removed.");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  function logout() {
+    localStorage.removeItem("linkqaz_token");
+    setToken(""); setCreator(null); setNotice("You have signed out.");
+  }
+
   return (
     <main className="page">
       <nav className="nav">
-        <a className="brand" href="/" aria-label="LinkQaz home">
-          <span className="brand-mark">L</span> linkqaz
-        </a>
-        <a className="nav-link" href="#features">Features</a>
+        <a className="brand" href="/"><span className="brand-mark">L</span> linkqaz</a>
+        {creator ? <button className="nav-button" onClick={logout}>Sign out</button> : <a className="nav-link" href="#account">Creator account</a>}
       </nav>
 
-      <section className="hero">
-        <p className="eyebrow">MADE FOR KAZAKHSTAN'S CREATORS</p>
-        <h1>Your world.<br /><span>One link.</span></h1>
-        <p className="intro">
-          Bring your content, projects, and community together in one simple
-          creator page. Built for the next generation of creators in Kazakhstan.
-        </p>
-        <a className="cta" href="#features">Explore features <span>↗</span></a>
-        <div className="preview" aria-label="Example creator page preview">
-          <div className="preview-top"><span></span><span></span><span></span></div>
-          <div className="avatar">Q</div>
-          <strong>@yourname</strong>
-          <p>Creator · Kazakhstan</p>
-          <div className="preview-link">My latest project <span>↗</span></div>
-          <div className="preview-link">Follow on Instagram <span>↗</span></div>
-          <div className="preview-link">Contact me <span>↗</span></div>
-          <small>POWERED BY LINKQAZ</small>
-        </div>
-      </section>
-
-      <section className="features" id="features">
-        <article><span>01</span><h2>One creator page</h2><p>Share everything important through one memorable link.</p></article>
-        <article><span>02</span><h2>Understand your audience</h2><p>See which links get attention and learn what works.</p></article>
-        <article><span>03</span><h2>AI, with a local touch</h2><p>Get help writing a bio that sounds like you.</p></article>
-      </section>
+      {!creator ? (
+        <section className="account-layout" id="account">
+          <div className="account-copy">
+            <p className="eyebrow">YOUR CREATOR SPACE STARTS HERE</p>
+            <h1>Everything you do.<br /><span>One link.</span></h1>
+            <p className="intro">Create your page, collect your links, and bring your community together. Made for creators in Kazakhstan.</p>
+            <div className="mini-points"><span>✦ A page that is yours</span><span>✦ Your links in one place</span><span>✦ Insights as you grow</span></div>
+          </div>
+          <form className="auth-card" onSubmit={submitAuth}>
+            <div className="tabs">
+              <button type="button" className={mode === "register" ? "tab active" : "tab"} onClick={() => setMode("register")}>Create account</button>
+              <button type="button" className={mode === "login" ? "tab active" : "tab"} onClick={() => setMode("login")}>Sign in</button>
+            </div>
+            <h2>{mode === "register" ? "Join LinkQaz" : "Welcome back"}</h2>
+            <p className="muted">{mode === "register" ? "Set up your creator profile in a minute." : "Sign in to manage your creator page."}</p>
+            {mode === "register" && <>
+              <label>Display name<input name="display_name" value={auth.display_name} onChange={updateAuth} placeholder="Your name" minLength="1" maxLength="100" required /></label>
+              <label>Username<input name="username" value={auth.username} onChange={updateAuth} placeholder="yourname" pattern="[A-Za-z0-9_]{3,40}" required /></label>
+            </>}
+            <label>Email<input name="email" type="email" value={auth.email} onChange={updateAuth} placeholder="you@example.com" required /></label>
+            <label>Password<input name="password" type="password" value={auth.password} onChange={updateAuth} placeholder="At least 8 characters" minLength="8" required /></label>
+            <button className="cta full" disabled={busy}>{busy ? "Please wait..." : mode === "register" ? "Create my page ↗" : "Sign in ↗"}</button>
+            <p className="fine-print">By continuing, you agree to use LinkQaz responsibly. Keep your password private.</p>
+          </form>
+        </section>
+      ) : (
+        <section className="dashboard">
+          <div className="dashboard-heading">
+            <div><p className="eyebrow">CREATOR DASHBOARD</p><h1>Hey, <span>{creator.display_name.split(" ")[0]}.</span></h1><p className="intro">Manage your public page and the links you share.</p></div>
+            <div className={creator.is_published ? "status live" : "status"}>{creator.is_published ? "● Page is public" : "○ Draft page"}</div>
+          </div>
+          <div className="dashboard-grid">
+            <section className="panel">
+              <h2>Your page</h2>
+              <p className="muted">Your public username is <strong>@{creator.username}</strong>.</p>
+              {creator.is_published ? <a className="public-link" href={`${API}/api/v1/creators/${creator.username}`} target="_blank" rel="noreferrer">View public profile ↗</a> : <button className="cta" onClick={publishPage} disabled={busy}>Publish page ↗</button>}
+              <p className="fine-print">Public profile API: /api/v1/creators/{creator.username}</p>
+            </section>
+            <section className="panel">
+              <h2>Add a link</h2>
+              <form onSubmit={addLink} className="link-form">
+                <label>Link title<input value={link.title} onChange={e => setLink({ ...link, title: e.target.value })} placeholder="My portfolio" maxLength="80" required /></label>
+                <label>Destination URL<input type="url" value={link.url} onChange={e => setLink({ ...link, url: e.target.value })} placeholder="https://example.com" required /></label>
+                <button className="cta" disabled={busy}>Add link +</button>
+              </form>
+            </section>
+            <section className="panel links-panel">
+              <div className="panel-title"><h2>Your links</h2><span>{creator.links.length} links</span></div>
+              {creator.links.length === 0 ? <p className="muted">No links yet. Add your first one above.</p> : creator.links.map(item => (
+                <div className="managed-link" key={item.id}>
+                  <div><strong>{item.title}</strong><a href={item.url} target="_blank" rel="noreferrer">{item.url}</a></div>
+                  <button className="remove-button" onClick={() => removeLink(item.id)} disabled={busy} aria-label={`Remove ${item.title}`}>Remove</button>
+                </div>
+              ))}
+            </section>
+          </div>
+        </section>
+      )}
+      {error && <p className="feedback error" role="alert">{error}</p>}
+      {notice && <p className="feedback success" role="status">{notice}</p>}
       <footer>© {new Date().getFullYear()} LinkQaz · Made in Kazakhstan</footer>
     </main>
   );
