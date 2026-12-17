@@ -129,6 +129,9 @@ export function DashboardApp() {
   const [leadFromDate, setLeadFromDate] = useState("");
   const [leadToDate, setLeadToDate] = useState("");
   const [telegramChatId, setTelegramChatId] = useState("");
+  const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteUsernameConfirmation, setDeleteUsernameConfirmation] = useState("");
 
   useEffect(() => {
     function handleSessionExpired() {
@@ -255,6 +258,55 @@ export function DashboardApp() {
       const updated = await api(analyticsQueryPath(), {}, token);
       setAnalytics(updated);
       setNotice("Analytics filters applied.");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function exportAccountData() {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const response = await fetch(API + "/api/v1/account/export", {
+        headers: { Authorization: "Bearer " + token },
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.detail || "Could not export account data.");
+      }
+      const blob = await response.blob();
+      const objectUrl = window.URL.createObjectURL(blob);
+      const downloadLink = document.createElement("a");
+      downloadLink.href = objectUrl;
+      downloadLink.download = "linkqaz-account-export.json";
+      document.body.appendChild(downloadLink);
+      downloadLink.click();
+      downloadLink.remove();
+      window.URL.revokeObjectURL(objectUrl);
+      setNotice("Your account data export has been downloaded.");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function deleteAccount(event) {
+    event.preventDefault();
+    if (deleteUsernameConfirmation !== creator.username) {
+      setError("Enter your exact username to confirm account deletion.");
+      return;
+    }
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await api("/api/v1/account", {
+        method: "DELETE",
+        body: JSON.stringify({ password: deletePassword }),
+      }, token);
+      localStorage.removeItem("linkqaz_token");
+      setToken("");
+      setCreator(null);
+      setLeads([]);
+      setAnalytics({ total_clicks: 0, links: [] });
+      setShowDeleteConfirmation(false);
+      setDeletePassword("");
+      setDeleteUsernameConfirmation("");
+      setNotice("Your LinkQaz account and associated data have been permanently deleted.");
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
   }
@@ -505,6 +557,29 @@ export function DashboardApp() {
                 <button className="cta" disabled={busy}>Save Telegram settings</button>
               </form>
               <p className="fine-print">Your chat ID is private to your account. The bot token remains stored only in the backend environment.</p>
+            </section>
+            <section className="panel">
+              <h2>Account & privacy</h2>
+              <p className="muted">Download a copy of your profile, links, and collaboration requests, or permanently delete your account.</p>
+              <div className="analytics-actions">
+                <button type="button" className="save-small" onClick={exportAccountData} disabled={busy}>Export my data (JSON)</button>
+                <button type="button" className="remove-button" onClick={() => { setShowDeleteConfirmation(value => !value); setError(""); }} disabled={busy}>Delete account</button>
+              </div>
+              {showDeleteConfirmation && (
+                <form className="link-form" onSubmit={deleteAccount}>
+                  <p className="fine-print">This permanently deletes your profile, links, click analytics, collaboration requests, and AI audit records. This cannot be undone.</p>
+                  <label>Type @{creator.username} to confirm
+                    <input aria-label="Confirm username for account deletion" value={deleteUsernameConfirmation} onChange={event => setDeleteUsernameConfirmation(event.target.value)} required />
+                  </label>
+                  <label>Current password
+                    <input aria-label="Password to confirm account deletion" type="password" value={deletePassword} onChange={event => setDeletePassword(event.target.value)} minLength="8" required />
+                  </label>
+                  <div className="analytics-actions">
+                    <button className="remove-button" disabled={busy || deleteUsernameConfirmation !== creator.username || deletePassword.length < 8}>Permanently delete account</button>
+                    <button type="button" className="cancel-small" onClick={() => { setShowDeleteConfirmation(false); setDeletePassword(""); setDeleteUsernameConfirmation(""); }}>Cancel</button>
+                  </div>
+                </form>
+              )}
             </section>
             <section className="panel links-panel leads-panel">
               <div className="panel-title"><h2>Collaboration requests</h2><span>{visibleLeads.length} of {leads.length} requests</span></div>
