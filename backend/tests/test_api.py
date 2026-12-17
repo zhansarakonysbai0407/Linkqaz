@@ -554,3 +554,77 @@ def test_lead_honeypot_does_not_store_submission():
     assert response.status_code == 201
     assert response.json()["id"] == 0
     assert client.get("/api/v1/leads", headers=headers).json() == []
+
+
+def test_telegram_notification_is_optional_and_sent_after_lead_save(monkeypatch):
+    import app.main as main_module
+
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+    client.patch("/api/v1/creators/creator_one/publish", headers=headers)
+    calls = []
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, url, json):
+            calls.append((url, json))
+            return FakeResponse()
+
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-bot-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "12345")
+    monkeypatch.setattr(main_module.httpx, "AsyncClient", FakeClient)
+
+    response = client.post(
+        "/api/v1/creators/creator_one/leads",
+        json={"name": "Aigerim", "email": "aigerim@example.com", "message": "Let's work together on a campaign."},
+    )
+    assert response.status_code == 201
+    assert len(calls) == 1
+    assert "bot12345" not in calls[0][0]
+    assert "bot-test-bot-token" in calls[0][0]
+    assert "aigerim@example.com" in calls[0][1]["text"]
+
+
+def test_telegram_failure_does_not_discard_saved_lead(monkeypatch):
+    import httpx
+    import app.main as main_module
+
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+    client.patch("/api/v1/creators/creator_one/publish", headers=headers)
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, *args, **kwargs):
+            raise httpx.ConnectError("Telegram is unavailable")
+
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-bot-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "12345")
+    monkeypatch.setattr(main_module.httpx, "AsyncClient", FakeClient)
+
+    response = client.post(
+        "/api/v1/creators/creator_one/leads",
+        json={"name": "Aigerim", "email": "aigerim@example.com", "message": "Let's work together on a campaign."},
+    )
+    assert response.status_code == 201
+    assert len(client.get("/api/v1/leads", headers=headers).json()) == 1
