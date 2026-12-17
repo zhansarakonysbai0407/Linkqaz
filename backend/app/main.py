@@ -26,10 +26,20 @@ def parse_cors_origins(raw_origins: str | None) -> list[str]:
     """Parse comma-separated CORS origins without whitespace or empty entries."""
     origins = [origin.strip() for origin in (raw_origins or "").split(",") if origin.strip()]
     return origins or ["http://localhost:5173"]
-JWT_SECRET = os.getenv("JWT_SECRET")
-if os.getenv("APP_ENV") == "production" and (not JWT_SECRET or JWT_SECRET.startswith("replace-with-")):
-    raise RuntimeError("A strong JWT_SECRET must be configured in production")
-JWT_SECRET = JWT_SECRET or "local-development-secret-change-before-deploy"
+def resolve_jwt_secret(configured_secret: str | None, app_env: str | None) -> str:
+    """Require a non-placeholder, sufficiently long signing secret in production."""
+    is_production = (app_env or "").strip().lower() == "production"
+    if is_production and (
+        not configured_secret
+        or not configured_secret.strip()
+        or len(configured_secret) < 32
+        or configured_secret.startswith("replace-with-")
+    ):
+        raise RuntimeError("A JWT_SECRET of at least 32 characters must be configured in production")
+    return configured_secret or "local-development-secret-change-before-deploy"
+
+
+JWT_SECRET = resolve_jwt_secret(os.getenv("JWT_SECRET"), os.getenv("APP_ENV"))
 JWT_ALGORITHM = "HS256"
 ACCESS_TOKEN_MINUTES = 60
 password_hash = PasswordHash.recommended()
