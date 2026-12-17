@@ -417,3 +417,42 @@ def test_lead_submission_validates_fields_and_inbox_is_private():
     unauthorized = client.get("/api/v1/creators/creator_one/leads")
     assert denied.status_code == 403
     assert unauthorized.status_code == 401
+
+
+def test_auth_rate_limit_returns_429_and_retry_after(monkeypatch):
+    monkeypatch.setenv("AUTH_RATE_LIMIT", "2")
+    monkeypatch.setenv("AUTH_RATE_WINDOW_SECONDS", "60")
+    monkeypatch.setattr("app.main._rate_limit_buckets", {})
+    for index in range(2):
+        response = client.post(
+            "/api/v1/auth/login",
+            json={"email": f"missing{index}@example.com", "password": "wrong-password"},
+        )
+        assert response.status_code == 401
+
+    blocked = client.post(
+        "/api/v1/auth/register",
+        json={"email": "blocked@example.com", "password": "correct-horse-battery", "username": "blocked_user", "display_name": "Blocked"},
+    )
+    assert blocked.status_code == 429
+    assert int(blocked.headers["Retry-After"]) >= 1
+
+
+def test_lead_rate_limit_is_separate_and_returns_retry_after(monkeypatch):
+    monkeypatch.setenv("AUTH_RATE_LIMIT", "10")
+    monkeypatch.setenv("LEAD_RATE_LIMIT", "1")
+    monkeypatch.setenv("LEAD_RATE_WINDOW_SECONDS", "60")
+    monkeypatch.setattr("app.main._rate_limit_buckets", {})
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+    client.patch("/api/v1/creators/creator_one/publish", headers=headers)
+    payload = {
+        "visitor_name": "Taylor",
+        "visitor_email": "taylor@example.com",
+        "message": "I would like to learn more about your work.",
+    }
+    first = client.post("/api/v1/creators/creator_one/leads", json=payload)
+    second = client.post("/api/v1/creators/creator_one/leads", json=payload)
+    assert first.status_code == 201
+    assert second.status_code == 429
+    assert int(second.headers["Retry-After"]) >= 1
