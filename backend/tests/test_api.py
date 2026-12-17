@@ -443,6 +443,9 @@ def test_ai_bio_generation_requires_provider_configuration(monkeypatch):
     )
     assert response.status_code == 503
     assert "AI_API_KEY" in response.json()["detail"]
+    audit = client.get("/api/v1/ai/audit", headers={"Authorization": f"Bearer {token}"})
+    assert audit.status_code == 200
+    assert audit.json()[0]["status"] == "failed"
 
 
 def test_ai_bio_generation_validates_brief():
@@ -490,6 +493,24 @@ def test_ai_bio_generation_returns_provider_result(monkeypatch):
     assert response.status_code == 200
     assert response.json()["bio"] == "Travel creator sharing local stories."
     assert response.json()["prompt_version"] == "bio-v1.0.0"
+    assert response.json()["requires_confirmation"] is True
+
+    audit = client.get("/api/v1/ai/audit", headers={"Authorization": f"Bearer {token}"})
+    assert audit.status_code == 200
+    assert audit.json()[0]["action_name"] == "generate_bio_draft"
+    assert audit.json()[0]["status"] == "succeeded"
+    assert audit.json()[0]["confirmation_required"] is True
+    assert audit.json()[0]["prompt_version"] == "bio-v1.0.0"
+    assert "brief" not in audit.json()[0]
+    assert "bio" not in audit.json()[0]
+
+    stranger_token = register_user(email="audit-stranger@example.com", username="audit_stranger")
+    stranger_audit = client.get(
+        "/api/v1/ai/audit",
+        headers={"Authorization": f"Bearer {stranger_token}"},
+    )
+    assert stranger_audit.status_code == 200
+    assert stranger_audit.json() == []
 
 
 def test_public_lead_capture_and_owner_inbox():
