@@ -199,6 +199,16 @@ Copy `backend/.env.example` to `backend/.env` for local development. Configure t
 
 Only include trusted frontend origins in `CORS_ORIGINS`. Do not include URL paths or trailing slashes in origin values.
 
+## Secret scanning and credential rotation
+
+The CI workflow runs Gitleaks against the checked-out Git history. Keep real credentials in local environment files or the deployment platform's secret store; commit only placeholder values in `.env.example` files. Never paste credentials into Issues, pull-request comments, screenshots, or logs.
+
+If a credential is exposed:
+1. Revoke or rotate it immediately with the provider (API key, Telegram bot token, database password, or JWT signing secret).
+2. Update the value in the deployment secret store and restart/redeploy affected services.
+3. Check provider audit logs for unexpected use and review the affected GitHub commits.
+4. Do not rewrite shared Git history without maintainer approval; removing a value from the latest commit does not invalidate the exposed credential.
+
 ## Frontend security headers
 
 The Nginx frontend sends a Content Security Policy plus `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `Permissions-Policy` headers on both the application shell and static assets. The policy disables plugins and framing, restricts scripts to the same origin, and permits the local Docker API at `http://localhost:8000`.
