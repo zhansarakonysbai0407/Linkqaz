@@ -193,6 +193,10 @@ Copy `backend/.env.example` to `backend/.env` for local development. Configure t
 | `JWT_SECRET` | Signs access tokens | Replace the placeholder with a long, randomly generated secret. Never commit a real value. |
 | `APP_ENV` | Runtime environment | Set to `production` in production; the API then requires an explicitly configured JWT secret and Redis. |
 | `REDIS_URL` | Shared rate-limit storage | Required in production, for example `redis://redis:6379/0`; Docker Compose provides a private Redis service. |
+| `RATE_LIMIT_REGISTER_PER_MINUTE` | Registration limit | Requests per 60-second window; defaults to `5`. |
+| `RATE_LIMIT_LOGIN_PER_MINUTE` | Login limit | Requests per 60-second window; defaults to `10`. |
+| `RATE_LIMIT_PUBLIC_LEADS_PER_MINUTE` | Public lead limit | Requests per 60-second window; defaults to `10`. |
+| `RATE_LIMIT_TRACKED_REDIRECTS_PER_MINUTE` | Redirect limit | Requests per 60-second window; defaults to `60`. |
 | `CORS_ORIGINS` | Browser origins allowed to call the API | Use comma-separated origins, for example `https://app.example.kz,https://admin.example.kz`. Whitespace around entries is ignored. |
 | `AI_API_KEY` | Optional AI bio provider key | Configure only on the backend; never expose it as a frontend variable. |
 | `AI_BASE_URL` | Optional OpenAI-compatible API base URL | Defaults to `https://api.openai.com/v1`. |
