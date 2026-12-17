@@ -25,6 +25,10 @@ jobs:
           cache-dependency-path: backend/requirements.txt
       - name: Install dependencies
         run: pip install -r requirements.txt
+      - name: Verify Alembic migrations
+        env:
+          DATABASE_URL: sqlite:///./migration_ci.db
+        run: alembic upgrade head
       - name: Run API tests
         env:
           PYTHONPATH: .
