@@ -1,0 +1,62 @@
+import { expect, test } from "@playwright/test";
+
+test("creator can register, sign in, publish a page, track a click, and receive a lead", async ({ page }) => {
+  const suffix = Date.now().toString();
+  const username = `e2e_${suffix}`;
+  const email = `creator+${suffix}@example.com`;
+  const password = "StrongPass123!";
+  const displayName = "E2E Creator";
+
+  await page.goto("/");
+  await page.getByLabel("Display name").fill(displayName);
+  await page.getByLabel("Username").fill(username);
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: /Create my page/i }).click();
+  await expect(page.getByRole("heading", { name: /Hey, E2E/i })).toBeVisible();
+
+  // Verify that a newly registered creator can sign out and sign in again.
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.locator(".auth-card button[type='submit']").click();
+  await expect(page.getByRole("heading", { name: /Hey, E2E/i })).toBeVisible();
+
+  // Add and publish a link from the actual creator dashboard.
+  await page.getByLabel("Link title").fill("Portfolio");
+  await page.getByLabel("Destination URL").fill("https://example.com/portfolio");
+  await page.getByRole("button", { name: /Add link/i }).click();
+  await expect(page.getByText("Portfolio", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /Publish page/i }).click();
+  await expect(page.getByText("Your creator page is now public.")).toBeVisible();
+
+  // Verify the public page and tracked outbound redirect in a real browser.
+  await page.route("https://example.com/portfolio", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: "<!doctype html><title>Portfolio destination</title><h1>Portfolio destination</h1>",
+    }),
+  );
+  await page.goto(`/u/${username}`);
+  await expect(page.getByRole("heading", { name: displayName, exact: true })).toBeVisible();
+  const [destinationPage] = await Promise.all([
+    page.context().waitForEvent("page"),
+    page.getByRole("link", { name: /Portfolio/ }).click(),
+  ]);
+  await expect(destinationPage).toHaveURL("https://example.com/portfolio");
+  await destinationPage.close();
+
+  // Submit a visitor request and verify that it appears in the creator inbox.
+  await page.getByLabel("Your name").fill("Aigerim");
+  await page.getByLabel("Email address").fill("aigerim@example.com");
+  await page.getByLabel("How can we collaborate?").fill("I would like to discuss a creator partnership.");
+  await page.getByRole("button", { name: /Send collaboration request/i }).click();
+  await expect(page.getByText("Message sent successfully.")).toBeVisible();
+
+  await page.goto("/");
+  await expect(page.getByText("Aigerim", { exact: true })).toBeVisible();
+  await page.getByLabel("Status for request from Aigerim").selectOption("contacted");
+  await expect(page.getByText("Lead status updated.")).toBeVisible();
+});
