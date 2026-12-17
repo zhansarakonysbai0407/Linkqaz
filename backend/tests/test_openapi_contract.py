@@ -22,6 +22,7 @@ def test_openapi_contains_core_product_routes():
         "/api/v1/account": {"delete"},
         "/api/v1/creators/{username}": {"get"},
         "/api/v1/creators/{username}/links": {"post"},
+        "/api/v1/creators/{username}/categories/rename": {"patch"},
         "/api/v1/links/{link_id}": {"patch", "delete"},
         "/api/v1/analytics": {"get"},
         "/api/v1/leads": {"get"},
