@@ -89,6 +89,18 @@ class LinkCreate(BaseModel):
         return value
 
 
+class CreatorProfileUpdate(BaseModel):
+    display_name: str | None = Field(default=None, min_length=1, max_length=100)
+    bio: str | None = Field(default=None, max_length=500)
+
+    @field_validator("display_name", "bio")
+    @classmethod
+    def trim_profile_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip()
+
+
 class LinkRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -215,6 +227,26 @@ def get_creator(username: str, db: Annotated[Session, Depends(get_db)]):
     if not creator:
         raise HTTPException(status_code=404, detail="Published creator not found")
     return creator_to_response(creator)
+
+
+@app.patch("/api/v1/creators/{username}", response_model=CreatorRead)
+def update_creator_profile(
+    username: str,
+    payload: CreatorProfileUpdate,
+    creator: Annotated[Creator, Depends(get_current_creator)],
+    db: Annotated[Session, Depends(get_db)],
+):
+    require_owner(creator, username)
+    changes = payload.model_dump(exclude_unset=True)
+    if "display_name" in changes and not changes["display_name"]:
+        raise HTTPException(status_code=422, detail="Display name cannot be blank")
+    for field, value in changes.items():
+        setattr(creator, field, value)
+    db.commit()
+    refreshed = db.scalar(
+        select(Creator).options(selectinload(Creator.links)).where(Creator.id == creator.id)
+    )
+    return creator_to_response(refreshed)
 
 
 @app.patch("/api/v1/creators/{username}/publish", response_model=CreatorRead)
