@@ -36,7 +36,7 @@ See [External API Integration Inventory](../docs/specs/EXTERNAL_API_INTEGRATIONS
 - Content Security Policy and security headers.
 - PostgreSQL backup/restore scripts with an isolated CI restore drill.
 
-Latest recorded full CI: [run 50119049932](https://github.com/zhansarakonysbai0407/Linkqaz/actions/runs/50119049932), commit `e4adda0ed796ac18386c5fe6b65b8b149eb0be38`. Re-run CI after any subsequent code change before presenting the result as current.
+Latest full CI: [run 50120841161](https://github.com/zhansarakonysbai0407/Linkqaz/actions/runs/50120841161), head commit `52bbbcbb8d2a7cfb1f7aba5883cfa70056a35efd`. All six jobs completed successfully: backend tests, frontend tests/build, Docker Compose runtime, migrations, backup/restore, responsive browser checks, dependency audits, workflow YAML validation, and secret scanning.
 
 ## Local development
 From repository root:
