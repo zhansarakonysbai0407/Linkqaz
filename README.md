@@ -7,7 +7,7 @@ LinkQaz helps creators build a public mini-site, manage links, understand clicks
 ## MVP scope
 
 - Creator registration and sign-in with signed bearer tokens
-- Private creator dashboard for managing links
+- Private creator dashboard for managing links and profile details
 - Public creator page API: `GET /api/v1/creators/{username}`
 - AI bio generation (provider integration planned)
 - Click tracking, lead capture, and Telegram notifications (planned)
@@ -63,7 +63,7 @@ Set `DATABASE_URL=postgresql+psycopg://linkqaz:linkqaz_dev@localhost:5432/linkqa
 | --- | --- | --- |
 | POST | `/api/v1/auth/register` | Create creator account and receive token |
 | POST | `/api/v1/auth/login` | Sign in and receive token |
-| GET | `/api/v1/auth/me` | Get the authenticated creator |
+| GET | `/api/v1/auth/me` | Get the authenticated creator |\n| PATCH | `/api/v1/creators/{username}` | Update own display name and bio |
 | POST | `/api/v1/creators/{username}/links` | Add a link (owner only) |
 | PATCH | `/api/v1/creators/{username}/publish` | Publish creator page (owner only) |
 | GET | `/api/v1/creators/{username}` | Read a published public page |
