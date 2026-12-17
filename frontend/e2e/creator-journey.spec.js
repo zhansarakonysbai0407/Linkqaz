@@ -68,6 +68,13 @@ test("creator can register, sign in, publish a page, track a click, and receive 
   await page.goto("/");
   await expect(page.getByText("Aigerim", { exact: true })).toBeVisible();
 
+  await page.getByRole("button", { name: "Generate QR code" }).click();
+  const qrImage = page.getByRole("img", { name: "QR code for your public creator page" });
+  await expect(qrImage).toBeVisible();
+  await expect(qrImage).toHaveAttribute("src", /^data:image\\/png;base64,/);
+  const qrDownload = page.getByRole("link", { name: "Download QR code" });
+  await expect(qrDownload).toHaveAttribute("download", `linkqaz-${username}-qr.png`);
+
   await page.getByLabel("Private note for Aigerim").fill("Follow up next Tuesday about campaign scope.");
   await page.getByRole("button", { name: "Save note" }).click();
   await expect(page.getByText("Private note saved.")).toBeVisible();
