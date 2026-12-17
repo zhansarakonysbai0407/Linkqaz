@@ -27,6 +27,9 @@ class Creator(Base):
     display_name: Mapped[str] = mapped_column(String(100))
     bio: Mapped[str] = mapped_column(String(500), default="")
     theme: Mapped[str] = mapped_column(String(20), default="classic", server_default="classic")
+    social_title: Mapped[str | None] = mapped_column(String(70), nullable=True)
+    social_description: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    social_image_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     is_published: Mapped[bool] = mapped_column(Boolean, default=False)
     telegram_chat_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     links: Mapped[list["CreatorLink"]] = relationship(
