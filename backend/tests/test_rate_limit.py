@@ -1,0 +1,79 @@
+from app.main import app
+from app.rate_limit import InMemoryRateLimitStore, consume_redis, rate_limit_policy
+from test_api import client
+
+
+def test_memory_rate_limit_allows_limit_then_blocks_with_retry_window():
+    now = [100.0]
+    store = InMemoryRateLimitStore(clock=lambda: now[0])
+
+    assert store.consume("client-a", 2, 60).allowed
+    assert store.consume("client-a", 2, 60).allowed
+    blocked = store.consume("client-a", 2, 60)
+
+    assert not blocked.allowed
+    assert blocked.count == 3
+    assert blocked.retry_after == 60
+
+    now[0] = 160.1
+    assert store.consume("client-a", 2, 60).allowed
+
+
+def test_memory_rate_limit_keeps_clients_in_separate_buckets():
+    store = InMemoryRateLimitStore(clock=lambda: 10.0)
+
+    assert store.consume("client-a", 1, 60).allowed
+    assert not store.consume("client-a", 1, 60).allowed
+    assert store.consume("client-b", 1, 60).allowed
+
+
+def test_rate_limit_policy_covers_all_high_risk_route_groups():
+    assert rate_limit_policy("POST", "/api/v1/auth/register") == ("register", 5, 60)
+    assert rate_limit_policy("POST", "/api/v1/auth/login") == ("login", 10, 60)
+    assert rate_limit_policy("POST", "/api/v1/creators/sample_user/leads") == ("public-leads", 10, 60)
+    assert rate_limit_policy("GET", "/r/123") == ("tracked-redirects", 60, 60)
+    assert rate_limit_policy("GET", "/api/v1/auth/me") is None
+
+
+def test_registration_endpoint_returns_429_and_retry_after_after_limit(monkeypatch):
+    app.state.rate_limit_store = InMemoryRateLimitStore(clock=lambda: 100.0)
+    monkeypatch.setenv("APP_ENV", "test")
+
+    responses = [
+        client.post("/api/v1/auth/register", json={})
+        for _ in range(6)
+    ]
+
+    assert [response.status_code for response in responses[:5]] == [422] * 5
+    assert responses[5].status_code == 429
+    assert responses[5].json() == {"detail": "Too many requests. Please try again later."}
+    assert int(responses[5].headers["Retry-After"]) > 0
+
+
+class FakeRedis:
+    def __init__(self):
+        self.count = 0
+        self.expiry = None
+
+    async def incr(self, key):
+        self.count += 1
+        return self.count
+
+    async def expire(self, key, seconds):
+        self.expiry = seconds
+
+    async def ttl(self, key):
+        return self.expiry or 60
+
+
+def test_redis_rate_limit_uses_shared_counter_and_sets_expiry_once():
+    import asyncio
+
+    redis = FakeRedis()
+    first = asyncio.run(consume_redis(redis, "shared-key", 1, 60))
+    second = asyncio.run(consume_redis(redis, "shared-key", 1, 60))
+
+    assert first.allowed
+    assert not second.allowed
+    assert redis.count == 2
+    assert redis.expiry == 60
