@@ -293,3 +293,66 @@ def test_creator_analytics_empty_and_requires_owner():
         headers={"Authorization": f"Bearer {other_token}"},
     )
     assert denied.status_code == 403
+
+
+def test_bio_suggestion_returns_mocked_draft_without_saving(monkeypatch):
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+    monkeypatch.setattr("app.main.generate_bio", lambda description: "Designer and creator based in Almaty.")
+    response = client.post(
+        "/api/v1/creators/bio-suggestion",
+        json={"description": "I design digital products and create content about technology."},
+        headers=headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["suggested_bio"] == "Designer and creator based in Almaty."
+    assert client.get("/api/v1/auth/me", headers=headers).json()["bio"] == ""
+
+
+def test_bio_suggestion_requires_authentication_and_valid_context():
+    unauthorized = client.post(
+        "/api/v1/creators/bio-suggestion",
+        json={"description": "I create useful content for people."},
+    )
+    assert unauthorized.status_code == 401
+
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+    invalid = client.post(
+        "/api/v1/creators/bio-suggestion",
+        json={"description": "too short"},
+        headers=headers,
+    )
+    assert invalid.status_code == 422
+
+
+def test_bio_suggestion_reports_unconfigured_provider(monkeypatch):
+    from app.main import BioProviderNotConfigured
+
+    def unavailable(_description):
+        raise BioProviderNotConfigured
+
+    monkeypatch.setattr("app.main.generate_bio", unavailable)
+    token = register_user()
+    response = client.post(
+        "/api/v1/creators/bio-suggestion",
+        json={"description": "I create educational videos about design and technology."},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 503
+
+
+def test_bio_suggestion_handles_provider_failure(monkeypatch):
+    from app.main import BioProviderError
+
+    def failing(_description):
+        raise BioProviderError("provider failure")
+
+    monkeypatch.setattr("app.main.generate_bio", failing)
+    token = register_user()
+    response = client.post(
+        "/api/v1/creators/bio-suggestion",
+        json={"description": "I create educational videos about design and technology."},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 502
