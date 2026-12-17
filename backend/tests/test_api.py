@@ -1261,3 +1261,44 @@ def test_verification_required_fails_closed_without_smtp_configuration(monkeypat
         },
     )
     assert response.status_code == 503
+
+
+def test_public_creator_html_contains_escaped_social_preview_metadata():
+    token = register_user(email="social@example.com", username="social_creator")
+    headers = {"Authorization": f"Bearer {token}"}
+    updated = client.patch(
+        "/api/v1/creators/social_creator",
+        json={
+            "social_title": "A <creator> & friend",
+            "social_description": "A short description for sharing.",
+            "social_image_url": "https://cdn.example.com/social-preview.jpg",
+        },
+        headers=headers,
+    )
+    assert updated.status_code == 200
+    client.patch("/api/v1/creators/social_creator/publish", headers=headers)
+
+    response = client.get("/u/social_creator")
+    assert response.status_code == 200
+    assert 'property="og:title" content="A &lt;creator&gt; &amp; friend"' in response.text
+    assert 'property="og:description" content="A short description for sharing."' in response.text
+    assert 'property="og:image" content="https://cdn.example.com/social-preview.jpg"' in response.text
+    assert 'name="twitter:card" content="summary_large_image"' in response.text
+    assert 'src="/assets/index.js"' in response.text
+    assert "email_verified" not in response.text
+
+
+def test_social_preview_image_requires_https():
+    token = register_user(email="social-invalid@example.com", username="social_invalid")
+    response = client.patch(
+        "/api/v1/creators/social_invalid",
+        json={"social_image_url": "http://cdn.example.com/preview.jpg"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 422
+
+
+def test_unpublished_creator_does_not_expose_social_preview_html():
+    register_user(email="social-draft@example.com", username="social_draft")
+    response = client.get("/u/social_draft")
+    assert response.status_code == 404
