@@ -24,6 +24,10 @@ function PublicProfile({ username }) {
   const [creator, setCreator] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [leadForm, setLeadForm] = useState({ name: "", email: "", message: "", website: "" });
+  const [leadBusy, setLeadBusy] = useState(false);
+  const [leadSent, setLeadSent] = useState(false);
+  const [leadError, setLeadError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -33,6 +37,19 @@ function PublicProfile({ username }) {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [username]);
+
+  async function submitLead(event) {
+    event.preventDefault();
+    setLeadBusy(true); setLeadError("");
+    try {
+      await api("/api/v1/creators/" + encodeURIComponent(username) + "/leads", {
+        method: "POST", body: JSON.stringify(leadForm),
+      });
+      setLeadSent(true);
+      setLeadForm({ name: "", email: "", message: "", website: "" });
+    } catch (err) { setLeadError(err.message); }
+    finally { setLeadBusy(false); }
+  }
 
   return (
     <main className="public-page">
@@ -57,6 +74,25 @@ function PublicProfile({ username }) {
               </a>
             )) : <p className="muted">This creator hasn't added any links yet.</p>}
           </div>
+          <section className="contact-card">
+            <p className="eyebrow">LET'S WORK TOGETHER</p>
+            <h2>Contact {creator.display_name}</h2>
+            {leadSent ? (
+              <div className="lead-success" role="status">
+                <strong>Message sent successfully.</strong>
+                <p className="muted">Thank you for reaching out. The creator will contact you using the email you provided.</p>
+              </div>
+            ) : (
+              <form onSubmit={submitLead} className="public-lead-form">
+                <label>Your name<input value={leadForm.name} onChange={e => setLeadForm({ ...leadForm, name: e.target.value })} maxLength="100" required /></label>
+                <label>Email address<input type="email" value={leadForm.email} onChange={e => setLeadForm({ ...leadForm, email: e.target.value })} maxLength="255" required /></label>
+                <label>How can we collaborate?<textarea value={leadForm.message} onChange={e => setLeadForm({ ...leadForm, message: e.target.value })} minLength="10" maxLength="2000" rows="4" placeholder="Tell the creator a little about your project..." required /></label>
+                <label className="honeypot" aria-hidden="true">Website<input tabIndex="-1" autoComplete="off" value={leadForm.website} onChange={e => setLeadForm({ ...leadForm, website: e.target.value })} /></label>
+                {leadError && <p className="feedback error" role="alert">{leadError}</p>}
+                <button className="cta full" disabled={leadBusy}>{leadBusy ? "Sending..." : "Send collaboration request ↗"}</button>
+              </form>
+            )}
+          </section>
           <p className="public-footer">Made with <a href="/">LinkQaz</a></p>
         </section>
       )}
@@ -80,6 +116,7 @@ function DashboardApp() {
   const [aiBusy, setAiBusy] = useState(false);
   const [editingLink, setEditingLink] = useState(null);
   const [analytics, setAnalytics] = useState({ total_clicks: 0, links: [] });
+  const [leads, setLeads] = useState([]);
 
   useEffect(() => {
     if (!token) return;
@@ -88,6 +125,7 @@ function DashboardApp() {
         setCreator(data);
         setProfile({ display_name: data.display_name, bio: data.bio || "" });
         api("/api/v1/analytics", {}, token).then(setAnalytics).catch(() => {});
+        api("/api/v1/leads", {}, token).then(setLeads).catch(() => {});
       })
       .catch(() => {
         localStorage.removeItem("linkqaz_token");
@@ -144,6 +182,18 @@ function DashboardApp() {
       setCreator(updated);
       setProfile({ display_name: updated.display_name, bio: updated.bio || "" });
       setNotice("Profile updated successfully.");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function updateLeadStatus(leadId, status) {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const updated = await api("/api/v1/leads/" + leadId, {
+        method: "PATCH", body: JSON.stringify({ status }),
+      }, token);
+      setLeads(current => current.map(item => item.id === leadId ? updated : item));
+      setNotice("Lead status updated.");
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
   }
@@ -302,6 +352,24 @@ function DashboardApp() {
                 <label>Destination URL<input type="url" value={link.url} onChange={e => setLink({ ...link, url: e.target.value })} placeholder="https://example.com" required /></label>
                 <button className="cta" disabled={busy}>Add link +</button>
               </form>
+            </section>
+            <section className="panel links-panel leads-panel">
+              <div className="panel-title"><h2>Collaboration requests</h2><span>{leads.length} requests</span></div>
+              {leads.length === 0 ? <p className="muted">New messages from your public creator page will appear here.</p> : leads.map(lead => (
+                <article className="lead-item" key={lead.id}>
+                  <div className="lead-item-heading">
+                    <div><strong>{lead.name}</strong><a href={"mailto:" + lead.email}>{lead.email}</a></div>
+                    <span className={"lead-status " + lead.status}>{lead.status}</span>
+                  </div>
+                  <p>{lead.message}</p>
+                  <div className="lead-item-footer">
+                    <time>{new Date(lead.created_at).toLocaleString()}</time>
+                    <select aria-label={"Status for request from " + lead.name} value={lead.status} onChange={e => updateLeadStatus(lead.id, e.target.value)} disabled={busy}>
+                      <option value="new">New</option><option value="contacted">Contacted</option><option value="closed">Closed</option>
+                    </select>
+                  </div>
+                </article>
+              ))}
             </section>
             <section className="panel links-panel">
               <div className="panel-title"><h2>Your links</h2><span>{creator.links.length} links</span></div>
