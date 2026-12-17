@@ -37,7 +37,7 @@ uvicorn app.main:app --reload
 
 The API is available at http://localhost:8000 and Swagger UI at http://localhost:8000/docs.
 
-Set a strong random `JWT_SECRET` in `.env` before sharing the service. The fallback secret is for local development only. Set `APP_ENV=production` to make the API refuse startup when `JWT_SECRET` is missing.
+Set a random `JWT_SECRET` of at least 32 characters in `.env` before sharing the service. The fallback secret is for local development only. Set `APP_ENV=production` to make the API refuse startup when `JWT_SECRET` is missing, shorter than 32 characters, or still uses the example placeholder.
 
 ### Frontend
 
