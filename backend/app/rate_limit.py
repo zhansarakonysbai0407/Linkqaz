@@ -48,6 +48,8 @@ def rate_limit_policy(method: str, path: str) -> tuple[str, int, int] | None:
         return ("register", _positive_limit("RATE_LIMIT_REGISTER_PER_MINUTE", 5), 60)
     if method == "POST" and path == "/api/v1/auth/login":
         return ("login", _positive_limit("RATE_LIMIT_LOGIN_PER_MINUTE", 10), 60)
+    if method == "POST" and path in {"/api/v1/auth/password-reset/request", "/api/v1/auth/verify-email/request"}:
+        return ("account-email-actions", _positive_limit("RATE_LIMIT_ACCOUNT_EMAIL_ACTIONS_PER_MINUTE", 5), 60)
     if method == "POST" and path.startswith("/api/v1/creators/") and path.endswith("/leads"):
         return ("public-leads", _positive_limit("RATE_LIMIT_PUBLIC_LEADS_PER_MINUTE", 10), 60)
     if method == "GET" and path.startswith("/r/") and path.removeprefix("/r/").isdigit():
