@@ -49,15 +49,22 @@ npm run dev
 
 The Vite app runs at http://localhost:5173. To use a hosted API, set `VITE_API_URL` in the frontend environment.
 
-### PostgreSQL with Docker
+### Full stack with Docker Compose
 
 From the repository root:
 
 ```bash
-docker compose up -d db
+docker compose up --build
 ```
 
-Set `DATABASE_URL=postgresql+psycopg://linkqaz:linkqaz_dev@localhost:5432/linkqaz` before starting the backend to use PostgreSQL.
+- Frontend: http://localhost:3000
+- API: http://localhost:8000
+- Swagger UI: http://localhost:8000/docs
+- PostgreSQL: localhost:5432
+
+Compose starts PostgreSQL, the FastAPI backend, and the React production build served by Nginx. For a shared or production environment, set strong `JWT_SECRET` and `POSTGRES_PASSWORD` values in the environment before starting the stack. The defaults are for local development only.
+
+To run only the database for a locally started backend, use `docker compose up -d db` and set `DATABASE_URL=postgresql+psycopg://linkqaz:linkqaz_dev@localhost:5432/linkqaz`.
 
 ## Public creator pages
 
