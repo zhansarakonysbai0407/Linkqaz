@@ -479,6 +479,9 @@ def test_telegram_notification_is_sent_after_lead_is_saved(monkeypatch):
     assert submitted.status_code == 201
     assert captured["chat_id"] == "123456789"
     assert captured["visitor_name"] == "Morgan"
+    disabled = client.delete("/api/v1/creators/creator_one/telegram", headers=headers)
+    assert disabled.status_code == 204
+    assert client.get("/api/v1/creators/creator_one/telegram", headers=headers).json() == {"configured": False}
 
 
 def test_telegram_failure_does_not_lose_saved_lead(monkeypatch):
