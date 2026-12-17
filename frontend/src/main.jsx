@@ -120,6 +120,8 @@ export function DashboardApp() {
   const [aiBusy, setAiBusy] = useState(false);
   const [editingLink, setEditingLink] = useState(null);
   const [analytics, setAnalytics] = useState({ total_clicks: 0, links: [] });
+  const [analyticsFromDate, setAnalyticsFromDate] = useState("");
+  const [analyticsToDate, setAnalyticsToDate] = useState("");
   const [leads, setLeads] = useState([]);
   const [leadStatusFilter, setLeadStatusFilter] = useState("all");
   const [leadFromDate, setLeadFromDate] = useState("");
@@ -233,6 +235,52 @@ export function DashboardApp() {
       }, token);
       setLeads(current => current.map(item => item.id === leadId ? updated : item));
       setNotice("Lead status updated.");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  function analyticsQueryPath() {
+    const params = new URLSearchParams();
+    if (analyticsFromDate) params.set("start_date", analyticsFromDate);
+    if (analyticsToDate) params.set("end_date", analyticsToDate);
+    const query = params.toString();
+    return "/api/v1/analytics" + (query ? "?" + query : "");
+  }
+
+  async function applyAnalyticsFilters() {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const updated = await api(analyticsQueryPath(), {}, token);
+      setAnalytics(updated);
+      setNotice("Analytics filters applied.");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function exportAnalyticsCsv() {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const response = await fetch(API + analyticsQueryPath().replace("/api/v1/analytics", "/api/v1/analytics/export"), {
+        headers: { Authorization: "Bearer " + token },
+      });
+      if (!response.ok) {
+        if (response.status === 401) {
+          localStorage.removeItem("linkqaz_token");
+          window.dispatchEvent(new Event("linkqaz:session-expired"));
+        }
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.detail || "Could not export analytics.");
+      }
+      const blob = await response.blob();
+      const objectUrl = window.URL.createObjectURL(blob);
+      const downloadLink = document.createElement("a");
+      downloadLink.href = objectUrl;
+      downloadLink.download = "linkqaz-analytics.csv";
+      document.body.appendChild(downloadLink);
+      downloadLink.click();
+      downloadLink.remove();
+      window.URL.revokeObjectURL(objectUrl);
+      setNotice("Analytics CSV exported.");
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
   }
@@ -380,7 +428,15 @@ export function DashboardApp() {
               <p className="fine-print">Your public page: /u/{creator.username}</p>
             </section>
             <section className="panel analytics-panel">
-              <div className="panel-title"><h2>Link performance</h2><span>All time</span></div>
+              <div className="panel-title"><h2>Link performance</h2><span>{analyticsFromDate || analyticsToDate ? "Filtered range" : "All time"}</span></div>
+              <div className="analytics-filters">
+                <label>From<input aria-label="Analytics from date" type="date" value={analyticsFromDate} onChange={e => setAnalyticsFromDate(e.target.value)} /></label>
+                <label>To<input aria-label="Analytics to date" type="date" value={analyticsToDate} onChange={e => setAnalyticsToDate(e.target.value)} /></label>
+                <div className="analytics-actions">
+                  <button type="button" className="save-small" onClick={applyAnalyticsFilters} disabled={busy}>Apply dates</button>
+                  <button type="button" className="save-small" onClick={exportAnalyticsCsv} disabled={busy}>Export CSV</button>
+                </div>
+              </div>
               <div className="analytics-total"><strong>{analytics.total_clicks}</strong><span>Total clicks</span></div>
               {analytics.links.length ? analytics.links.map(item => (
                 <div className="analytics-row" key={item.link_id}>
