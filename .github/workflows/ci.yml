@@ -68,6 +68,16 @@ jobs:
           docker compose ps -a
           docker compose logs backend
           curl --fail --retry 20 --retry-all-errors --retry-delay 3 http://localhost:8000/ready
+      - name: Verify frontend security headers
+        run: |
+          curl --fail --silent --show-error -D response-headers.txt -o /dev/null http://localhost:3000/
+          for header in "X-Content-Type-Options: nosniff" "X-Frame-Options: DENY" "Referrer-Policy: strict-origin-when-cross-origin" "Content-Security-Policy:"; do
+            grep -qi "^$header" response-headers.txt || {
+              echo "Missing expected response header: $header"
+              cat response-headers.txt
+              exit 1
+            }
+          done
       - name: Stop the full stack
         if: always()
         run: docker compose down -v
