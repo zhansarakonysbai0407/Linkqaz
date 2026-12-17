@@ -79,7 +79,7 @@ export function PublicProfile({ username }) {
               return groups;
             }, {})).map(([category, items]) => (
               <section className="public-link-group" key={category}>
-                {category !== "Other links" && <h2>{category}</h2>}
+                <h2>{category}</h2>
                 {items.map(item => <a className="public-link-card" key={item.id} href={API + "/r/" + item.id} target="_blank" rel="noopener noreferrer"><span>{item.title}</span><span aria-hidden="true">↗</span></a>)}
               </section>
             )) : <p className="muted">This creator hasn't added any links yet.</p>}
