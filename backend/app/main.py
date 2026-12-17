@@ -21,6 +21,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
 from .database import Base, Creator, CreatorLead, CreatorLink, LinkClick, engine, get_db
+from .ai_prompts import BIO_PROMPT_VERSION, BIO_SYSTEM_PROMPT, build_bio_user_prompt, normalize_bio_output
 
 load_dotenv()
 
@@ -105,6 +106,7 @@ class BioGenerationRequest(BaseModel):
 
 class BioGenerationResponse(BaseModel):
     bio: str
+    prompt_version: str
 
 
 
@@ -302,12 +304,12 @@ async def generate_creator_bio(
         )
     base_url = os.getenv("AI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
     model = os.getenv("AI_MODEL", "gpt-4o-mini")
-    prompt = (
-        "Write a concise creator bio for a public profile. Return only the bio, "
-        "without quotation marks or a heading. Maximum 500 characters. "
-        f"Language: {payload.language}. Tone: {payload.tone}. "
-        f"Creator username: {creator.username}. Creator name: {creator.display_name}. "
-        f"Creator details: {payload.brief}"
+    prompt = build_bio_user_prompt(
+        username=creator.username,
+        display_name=creator.display_name,
+        brief=payload.brief,
+        language=payload.language,
+        tone=payload.tone,
     )
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
@@ -317,7 +319,7 @@ async def generate_creator_bio(
                 json={
                     "model": model,
                     "messages": [
-                        {"role": "system", "content": "You write clear, authentic creator profile bios."},
+                        {"role": "system", "content": BIO_SYSTEM_PROMPT},
                         {"role": "user", "content": prompt},
                     ],
                     "temperature": 0.7,
@@ -326,10 +328,8 @@ async def generate_creator_bio(
             )
             response.raise_for_status()
             result = response.json()
-        bio = result["choices"][0]["message"]["content"].strip()
-        if not bio:
-            raise ValueError("Empty AI response")
-        return BioGenerationResponse(bio=bio[:500])
+        bio = normalize_bio_output(result["choices"][0]["message"]["content"])
+        return BioGenerationResponse(bio=bio, prompt_version=BIO_PROMPT_VERSION)
     except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError):
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
