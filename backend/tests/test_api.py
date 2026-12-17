@@ -656,6 +656,7 @@ def test_public_creator_response_contract_does_not_expose_private_fields():
     assert {"username", "display_name", "bio", "is_published", "links"} <= set(properties)
     assert "email" not in properties
     assert "password_hash" not in properties
+    assert "telegram_chat_id" not in properties
 
 
 def test_expired_and_malformed_bearer_tokens_are_rejected():
