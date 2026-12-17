@@ -7,6 +7,7 @@ from app.database import (
     Creator,
     CreatorLead,
     CreatorLink,
+    EmailActionToken,
     LinkClick,
 )
 from test_api import TestingSessionLocal, client, register_user, test_engine
@@ -42,7 +43,9 @@ def test_account_export_contains_only_authenticated_creator_data():
     assert owner_link.status_code == 201
     assert other_link.status_code == 201
     click_response = client.get(f"/r/{owner_link.json()['id']}", follow_redirects=False)
-    assert click_response.status_code in (302, 307)
+    other_click_response = client.get(f"/r/{other_link.json()['id']}", follow_redirects=False)
+    assert click_response.status_code == 307
+    assert other_click_response.status_code == 307
 
     with TestingSessionLocal() as db:
         owner = db.scalar(select(Creator).where(Creator.username == "owner_privacy"))
@@ -102,6 +105,12 @@ def test_account_deletion_requires_password_confirmation_and_removes_owned_data(
             email="visitor@example.com",
             message="Please contact me about a project.",
         ))
+        db.add(EmailActionToken(
+            creator_id=creator.id,
+            token_hash="a" * 64,
+            purpose="password_reset",
+            expires_at=creator.created_at + __import__("datetime").timedelta(days=1),
+        ))
         db.add(AIAuditEvent(
             creator_id=creator.id,
             action_name="bio.generate",
@@ -133,6 +142,7 @@ def test_account_deletion_requires_password_confirmation_and_removes_owned_data(
         assert db.scalar(select(LinkClick).where(LinkClick.link_id == link_id)) is None
         assert db.scalar(select(CreatorLead).where(CreatorLead.email == "visitor@example.com")) is None
         assert db.scalar(select(AIAuditEvent).where(AIAuditEvent.action_name == "bio.generate")) is None
+        assert db.scalar(select(EmailActionToken).where(EmailActionToken.token_hash == "a" * 64)) is None
 
     assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
 
