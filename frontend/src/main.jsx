@@ -29,6 +29,7 @@ function DashboardApp() {
   const [notice, setNotice] = useState("");
   const [auth, setAuth] = useState({ email: "", password: "", username: "", display_name: "" });
   const [link, setLink] = useState({ title: "", url: "" });
+  const [profileForm, setProfileForm] = useState({ display_name: "", bio: "" });
 
   useEffect(() => {
     if (!token) return;
@@ -39,6 +40,12 @@ function DashboardApp() {
         setToken("");
       });
   }, [token]);
+
+  useEffect(() => {
+    if (creator) {
+      setProfileForm({ display_name: creator.display_name, bio: creator.bio || "" });
+    }
+  }, [creator?.id, creator?.display_name, creator?.bio]);
 
   function updateAuth(event) {
     setAuth({ ...auth, [event.target.name]: event.target.value });
@@ -59,6 +66,20 @@ function DashboardApp() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function saveProfile(event) {
+    event.preventDefault();
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const updated = await api(`/api/v1/creators/${creator.username}`, {
+        method: "PATCH",
+        body: JSON.stringify(profileForm),
+      }, token);
+      setCreator(updated);
+      setNotice("Profile updated successfully.");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
   }
 
   async function addLink(event) {
@@ -146,6 +167,14 @@ function DashboardApp() {
               <p className="muted">Your public username is <strong>@{creator.username}</strong>.</p>
               {creator.is_published ? <a className="public-link" href={`/u/${creator.username}`} target="_blank" rel="noreferrer">View public profile ↗</a> : <button className="cta" onClick={publishPage} disabled={busy}>Publish page ↗</button>}
               <p className="fine-print">Public profile API: /api/v1/creators/{creator.username}</p>
+            </section>
+            <section className="panel">
+              <h2>Edit your profile</h2>
+              <form onSubmit={saveProfile} className="link-form">
+                <label>Display name<input value={profileForm.display_name} onChange={e => setProfileForm({ ...profileForm, display_name: e.target.value })} minLength="1" maxLength="100" required /></label>
+                <label>Bio<textarea value={profileForm.bio} onChange={e => setProfileForm({ ...profileForm, bio: e.target.value })} placeholder="Tell visitors a little about yourself" maxLength="500" rows="4" /></label>
+                <button className="cta" disabled={busy}>Save profile</button>
+              </form>
             </section>
             <section className="panel">
               <h2>Add a link</h2>
