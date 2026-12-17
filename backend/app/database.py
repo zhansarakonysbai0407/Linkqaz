@@ -22,7 +22,7 @@ class Creator(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     username: Mapped[str] = mapped_column(String(40), unique=True, index=True)
     email: Mapped[str | None] = mapped_column(String(255), unique=True, index=True, nullable=True)
-    email_verified: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    email_verified: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     display_name: Mapped[str] = mapped_column(String(100))
     bio: Mapped[str] = mapped_column(String(500), default="")
