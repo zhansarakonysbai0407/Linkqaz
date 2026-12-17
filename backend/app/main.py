@@ -119,6 +119,22 @@ def get_creator(username: str, db: Annotated[Session, Depends(get_db)]):
     return creator_to_response(creator)
 
 
+@app.patch("/api/v1/creators/{username}/publish", response_model=CreatorRead)
+def publish_creator(username: str, db: Annotated[Session, Depends(get_db)]):
+    """Development-only publish action; authentication must be added before production."""
+    creator = db.scalar(
+        select(Creator)
+        .options(selectinload(Creator.links))
+        .where(Creator.username == username.lower())
+    )
+    if not creator:
+        raise HTTPException(status_code=404, detail="Creator not found")
+    creator.is_published = True
+    db.commit()
+    db.refresh(creator)
+    return creator_to_response(creator)
+
+
 @app.post(
     "/api/v1/creators/{username}/links",
     response_model=LinkRead,
