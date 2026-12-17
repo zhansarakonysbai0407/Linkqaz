@@ -671,3 +671,25 @@ def test_expired_and_malformed_bearer_tokens_are_rejected():
             headers={"Authorization": f"Bearer {token}"},
         )
         assert response.status_code == 401
+
+
+def test_telegram_notification_is_disabled_without_configuration(monkeypatch):
+    import app.main as main_module
+
+    token = register_user()
+    headers = {"Authorization": f"Bearer {token}"}
+    client.patch("/api/v1/creators/creator_one/publish", headers=headers)
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
+
+    class UnexpectedClient:
+        def __init__(self, *args, **kwargs):
+            raise AssertionError("Telegram client must not be created without configuration")
+
+    monkeypatch.setattr(main_module.httpx, "AsyncClient", UnexpectedClient)
+    response = client.post(
+        "/api/v1/creators/creator_one/leads",
+        json={"name": "Aigerim", "email": "aigerim@example.com", "message": "Let's discuss a collaboration."},
+    )
+    assert response.status_code == 201
+    assert len(client.get("/api/v1/leads", headers=headers).json()) == 1
