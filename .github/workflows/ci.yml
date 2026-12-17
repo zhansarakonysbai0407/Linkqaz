@@ -123,7 +123,7 @@ jobs:
       - name: Verify database readiness through the API
         run: |
           docker compose ps -a
-          docker compose logs backend
+          docker compose logs backend frontend
           curl --fail --retry 20 --retry-all-errors --retry-delay 3 http://localhost:8000/ready
       - name: Exercise PostgreSQL backup and restore
         run: |
