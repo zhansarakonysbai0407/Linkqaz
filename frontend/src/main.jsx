@@ -31,6 +31,8 @@ function DashboardApp() {
   const [link, setLink] = useState({ title: "", url: "" });
   const [profileForm, setProfileForm] = useState({ display_name: "", bio: "" });
   const [analytics, setAnalytics] = useState(null);
+  const [aiDescription, setAiDescription] = useState("");
+  const [aiSuggestion, setAiSuggestion] = useState("");
 
   useEffect(() => {
     if (!token) return;
@@ -74,6 +76,19 @@ function DashboardApp() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function generateBioSuggestion() {
+    setBusy(true); setError(""); setNotice(""); setAiSuggestion("");
+    try {
+      const result = await api("/api/v1/creators/bio-suggestion", {
+        method: "POST",
+        body: JSON.stringify({ description: aiDescription }),
+      }, token);
+      setAiSuggestion(result.suggested_bio);
+      setNotice("AI suggestion is ready. Review it before saving.");
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
   }
 
   async function saveProfile(event) {
@@ -220,6 +235,12 @@ function DashboardApp() {
               <form onSubmit={saveProfile} className="link-form">
                 <label>Display name<input value={profileForm.display_name} onChange={e => setProfileForm({ ...profileForm, display_name: e.target.value })} minLength="1" maxLength="100" required /></label>
                 <label>Bio<textarea value={profileForm.bio} onChange={e => setProfileForm({ ...profileForm, bio: e.target.value })} placeholder="Tell visitors a little about yourself" maxLength="500" rows="4" /></label>
+                <div className="ai-bio-tools">
+                  <p className="muted">Need inspiration? Describe your work and let AI draft a bio.</p>
+                  <label>About you<textarea value={aiDescription} onChange={e => setAiDescription(e.target.value)} placeholder="What do you create? Who do you help? What topics do you cover?" maxLength="1000" rows="3" /></label>
+                  <button type="button" className="secondary-action" onClick={generateBioSuggestion} disabled={busy || aiDescription.trim().length < 20}>Generate bio draft ✦</button>
+                  {aiSuggestion && <div className="ai-preview"><span>AI DRAFT · NOT SAVED</span><p>{aiSuggestion}</p><button type="button" className="secondary-action" onClick={() => setProfileForm({ ...profileForm, bio: aiSuggestion })}>Use this draft</button></div>}
+                </div>
                 <button className="cta" disabled={busy}>Save profile</button>
               </form>
             </section>
