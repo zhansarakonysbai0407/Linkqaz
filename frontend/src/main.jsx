@@ -14,6 +14,10 @@ async function api(path, options = {}, token = "") {
     },
   });
   if (!response.ok) {
+    if (response.status === 401 && token) {
+      localStorage.removeItem("linkqaz_token");
+      window.dispatchEvent(new Event("linkqaz:session-expired"));
+    }
     const body = await response.json().catch(() => ({}));
     throw new Error(body.detail || "Something went wrong. Please try again.");
   }
@@ -117,6 +121,17 @@ function DashboardApp() {
   const [editingLink, setEditingLink] = useState(null);
   const [analytics, setAnalytics] = useState({ total_clicks: 0, links: [] });
   const [leads, setLeads] = useState([]);
+
+  useEffect(() => {
+    function handleSessionExpired() {
+      setToken("");
+      setCreator(null);
+      setError("Your session expired. Please sign in again.");
+      setNotice("");
+    }
+    window.addEventListener("linkqaz:session-expired", handleSessionExpired);
+    return () => window.removeEventListener("linkqaz:session-expired", handleSessionExpired);
+  }, []);
 
   useEffect(() => {
     if (!token) return;
