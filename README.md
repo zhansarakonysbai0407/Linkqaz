@@ -1,4 +1,6 @@
 # LinkQaz
+links 
+https://linkqaz.onrender.com/docs#/
 
 AI-powered creator platform for Kazakhstan.
 
