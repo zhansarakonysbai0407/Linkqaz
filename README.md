@@ -1,6 +1,7 @@
 # LinkQaz
 links 
 https://linkqaz.onrender.com/docs#/
+https://linkqaz.vercel.app/
 
 AI-powered creator platform for Kazakhstan.
 
