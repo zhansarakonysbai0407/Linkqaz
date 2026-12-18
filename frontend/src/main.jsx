@@ -3,7 +3,7 @@ import QRCode from "qrcode";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
-const API = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const API = import.meta.env.VITE_API_URL || "https://linkqaz.onrender.com";
 
 async function api(path, options = {}, token = "") {
   const response = await fetch(`${API}${path}`, {
